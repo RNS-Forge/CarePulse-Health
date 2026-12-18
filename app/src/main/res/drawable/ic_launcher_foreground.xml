@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- CarePulse Heart Outline -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,74C42,66 32,57 32,46C32,39 38,34 44.5,34C49,34 52.5,36.5 54,40C55.5,36.5 59,34 63.5,34C70,34 76,39 76,46C76,57 66,66 54,74Z"
+        android:strokeWidth="4.5"
+        android:strokeColor="#83C5BE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- CarePulse ECG Pulse Line -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35,54L43,54L47.5,44L52.5,63L57.5,48L61.5,54L73,54"
+        android:strokeWidth="4"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

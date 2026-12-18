@@ -1,0 +1,71 @@
+package com.meditrack.app.presentation.theme
+
+import androidx.compose.ui.graphics.Color
+
+// CarePulse Logo Palette (Deep Teal, Cyan, Medical Red Accent)
+val md_theme_light_primary = Color(0xFF006D77) // Deep Cyan / Teal
+val md_theme_light_onPrimary = Color(0xFFFFFFFF)
+val md_theme_light_primaryContainer = Color(0xFF83C5BE)
+val md_theme_light_onPrimaryContainer = Color(0xFF001F24)
+val md_theme_light_secondary = Color(0xFFE29578) // Warm Accent
+val md_theme_light_onSecondary = Color(0xFFFFFFFF)
+val md_theme_light_secondaryContainer = Color(0xFFFFDDD2)
+val md_theme_light_onSecondaryContainer = Color(0xFF381000)
+val md_theme_light_error = Color(0xFFE63946) // Pill Red Accent
+val md_theme_light_onError = Color(0xFFFFFFFF)
+val md_theme_light_errorContainer = Color(0xFFFFDAD6)
+val md_theme_light_onErrorContainer = Color(0xFF410002)
+val md_theme_light_background = Color(0xFFF8F9FA)
+val md_theme_light_onBackground = Color(0xFF0A2338)
+val md_theme_light_surface = Color(0xFFFFFFFF)
+val md_theme_light_onSurface = Color(0xFF0A2338)
+val md_theme_light_surfaceVariant = Color(0xFFEDF2F4)
+val md_theme_light_onSurfaceVariant = Color(0xFF2B2D42)
+val md_theme_light_outline = Color(0xFF8D99AE)
+val md_theme_light_inverseOnSurface = Color(0xFFEDF2F4)
+val md_theme_light_inverseSurface = Color(0xFF0A2338)
+val md_theme_light_inversePrimary = Color(0xFF83C5BE)
+
+val md_theme_dark_primary = Color(0xFF83C5BE)
+val md_theme_dark_onPrimary = Color(0xFF00363B)
+val md_theme_dark_primaryContainer = Color(0xFF004F56)
+val md_theme_dark_onPrimaryContainer = Color(0xFF83C5BE)
+val md_theme_dark_secondary = Color(0xFFE29578)
+val md_theme_dark_onSecondary = Color(0xFF4C1D00)
+val md_theme_dark_secondaryContainer = Color(0xFF6E2C08)
+val md_theme_dark_onSecondaryContainer = Color(0xFFFFDDD2)
+val md_theme_dark_error = Color(0xFFFFB4AB)
+val md_theme_dark_onError = Color(0xFF690005)
+val md_theme_dark_errorContainer = Color(0xFF93000A)
+val md_theme_dark_onErrorContainer = Color(0xFFFFDAD6)
+val md_theme_dark_background = Color(0xFF0A2338) // Logo Deep Navy/Teal Background
+val md_theme_dark_onBackground = Color(0xFFEDF2F4)
+val md_theme_dark_surface = Color(0xFF132F4C)
+val md_theme_dark_onSurface = Color(0xFFEDF2F4)
+val md_theme_dark_surfaceVariant = Color(0xFF2B3A4A)
+val md_theme_dark_onSurfaceVariant = Color(0xFF8D99AE)
+val md_theme_dark_outline = Color(0xFF6C757D)
+val md_theme_dark_inverseOnSurface = Color(0xFF0A2338)
+val md_theme_dark_inverseSurface = Color(0xFFEDF2F4)
+val md_theme_dark_inversePrimary = Color(0xFF006D77)
+
+// Glassmorphism and Custom Semantic Colors for rich CarePulse aesthetics
+val GlassWhiteLight = Color(0xFFFFFFFF).copy(alpha = 0.85f)
+val GlassWhiteDark = Color(0xFF132F4C).copy(alpha = 0.85f)
+val GlassBorderLight = Color(0xFFFFFFFF).copy(alpha = 0.5f)
+val GlassBorderDark = Color(0xFF83C5BE).copy(alpha = 0.2f)
+val GradientPrimaryStart = Color(0xFF006D77)
+val GradientPrimaryEnd = Color(0xFF83C5BE)
+val GradientSurfaceStart = Color(0xFF132F4C)
+val GradientSurfaceEnd = Color(0xFF0A2338)
+
+// CarePulse Option C Semantic Tokens
+val CarePulseTeal = Color(0xFF006D77)
+val CarePulseTealRich = Color(0xFF0D9488)
+val CarePulseCyan = Color(0xFF83C5BE)
+val CarePulseCoral = Color(0xFFE29578)
+val CarePulseNavy = Color(0xFF0A2338)
+val CarePulseEmerald = Color(0xFF059669)
+val CarePulseRose = Color(0xFFDC2626)
+val CarePulseRoseLight = Color(0xFFFEE2E2)
+val CarePulseAmber = Color(0xFFD97706)

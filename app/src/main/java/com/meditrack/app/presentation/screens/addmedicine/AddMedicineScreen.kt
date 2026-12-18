@@ -1,0 +1,600 @@
+package com.meditrack.app.presentation.screens.addmedicine
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.meditrack.app.domain.model.Frequency
+import com.meditrack.app.presentation.components.CarePulseBackground
+import com.meditrack.app.presentation.components.CarePulseGlassCard
+import com.meditrack.app.presentation.components.CarePulsePageHeader
+import com.meditrack.app.presentation.components.CarePulsePrimaryButton
+import com.meditrack.app.presentation.components.isCarePulseDark
+import com.meditrack.app.presentation.theme.CarePulseCyan
+import com.meditrack.app.presentation.theme.CarePulseNavy
+import com.meditrack.app.presentation.theme.CarePulseTeal
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
+
+val cardColors = listOf(
+    0xFF006D77.toInt(),
+    0xFF0D9488.toInt(),
+    0xFFE29578.toInt(),
+    0xFF1954A3.toInt(),
+    0xFF7B1FA2.toInt(),
+    0xFFC62828.toInt(),
+    0xFF00838F.toInt(),
+    0xFF37474F.toInt()
+)
+
+private fun formatToAmPm(time24: String): String {
+    return runCatching {
+        val input = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+        val output = DateTimeFormatter.ofPattern("hh:mm a", Locale.getDefault())
+        LocalTime.parse(time24, input).format(output)
+    }.getOrElse { time24 }
+}
+
+private fun frequencyShortLabel(freq: Frequency): String = when (freq) {
+    Frequency.ONCE_DAILY -> "Once"
+    Frequency.TWICE_DAILY -> "Twice"
+    Frequency.THREE_TIMES_DAILY -> "3x Daily"
+    Frequency.CUSTOM -> "Custom"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddMedicineScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: AddMedicineViewModel = hiltViewModel()
+) {
+    val formState by viewModel.formState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val isDark = isCarePulseDark()
+
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.saveResult.collect { result ->
+            when (result) {
+                is SaveResult.Success -> onNavigateBack()
+                is SaveResult.Error -> snackbarHostState.showSnackbar(result.message)
+            }
+        }
+    }
+
+    val accentTeal = if (isDark) CarePulseCyan else CarePulseTeal
+    val titleCol = if (isDark) Color(0xFFEDF2F4) else CarePulseNavy
+    val subCol = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accentTeal,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+        focusedLabelColor = accentTeal
+    )
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        CarePulseBackground {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                CarePulsePageHeader(
+                    title = if (formState.isEditing) "Edit Medicine" else "Add Medicine",
+                    onBack = onNavigateBack
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Card 1: Medicine Details
+                    CarePulseGlassCard {
+                        Text(
+                            text = "Medicine Details",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = accentTeal,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedTextField(
+                            value = formState.name,
+                            onValueChange = viewModel::onNameChanged,
+                            label = { Text("Medicine Name") },
+                            placeholder = { Text("e.g., Metformin 500mg") },
+                            isError = formState.nameError != null,
+                            supportingText = formState.nameError?.let { { Text(it) } },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "Medicine name input" },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = fieldColors
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = formState.dosage,
+                            onValueChange = viewModel::onDosageChanged,
+                            label = { Text("Dosage") },
+                            placeholder = { Text("e.g., 1 tablet after meal") },
+                            isError = formState.dosageError != null,
+                            supportingText = formState.dosageError?.let { { Text(it) } },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "Dosage input" },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = fieldColors
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = "Label Color",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = subCol
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            cardColors.forEach { color ->
+                                val isSelected = formState.color == color
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(color))
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(3.dp, titleCol, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable { viewModel.onColorSelected(color) }
+                                        .semantics { contentDescription = "Color option" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Card 2: Schedule & Frequency
+                    CarePulseGlassCard {
+                        Text(
+                            text = "Schedule & Frequency",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = accentTeal,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Frequency.entries.forEach { freq ->
+                                val selected = formState.frequency == freq
+                                val pillBg = if (selected) {
+                                    if (isDark) CarePulseCyan else CarePulseTeal
+                                } else {
+                                    if (isDark) Color(0xFF0A2338) else Color(0xFFF1F5F9)
+                                }
+                                val pillFg = if (selected) {
+                                    if (isDark) CarePulseNavy else Color.White
+                                } else {
+                                    subCol
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(pillBg)
+                                        .clickable { viewModel.onFrequencyChanged(freq) }
+                                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                                        .semantics { contentDescription = "${freq.displayName} frequency" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = frequencyShortLabel(freq),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = pillFg,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = "Scheduled Times",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = subCol
+                        )
+                        if (formState.timesError != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = formState.timesError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            formState.scheduledTimes.forEachIndexed { index, time ->
+                                val slotBg = if (isDark) CarePulseCyan.copy(alpha = 0.14f) else Color(0xFFEAF4F4)
+                                val slotBorder = if (isDark) CarePulseCyan.copy(alpha = 0.30f) else CarePulseTeal.copy(alpha = 0.28f)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(slotBg)
+                                            .border(1.dp, slotBorder, RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                val parts = time.split(":")
+                                                val hour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                                                val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                                                TimePickerDialog(
+                                                    context,
+                                                    { _, h, m ->
+                                                        viewModel.onTimeUpdated(index, "%02d:%02d".format(h, m))
+                                                    },
+                                                    hour,
+                                                    minute,
+                                                    false
+                                                ).show()
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                            .semantics { contentDescription = "Time slot ${index + 1}" },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AccessTime,
+                                            contentDescription = null,
+                                            tint = accentTeal,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = formatToAmPm(time),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentTeal
+                                        )
+                                    }
+
+                                    if (formState.scheduledTimes.size > 1) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        IconButton(
+                                            onClick = { viewModel.onTimeRemoved(index) },
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .semantics { contentDescription = "Remove time slot" }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Remove",
+                                                tint = subCol
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (formState.frequency == Frequency.CUSTOM && formState.scheduledTimes.size < 6) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TextButton(
+                                onClick = {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, h, m ->
+                                            val millis = LocalDate.now()
+                                                .atTime(h, m)
+                                                .atZone(ZoneId.systemDefault())
+                                                .toInstant()
+                                                .toEpochMilli()
+                                            viewModel.onTimeAdded(millis)
+                                        },
+                                        12,
+                                        0,
+                                        false
+                                    ).show()
+                                },
+                                modifier = Modifier.semantics { contentDescription = "Add time slot" }
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = accentTeal)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Add Time", color = accentTeal, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Box {
+                            OutlinedTextField(
+                                value = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                                    .format(Date(formState.startDate)),
+                                onValueChange = {},
+                                label = { Text("Start Date") },
+                                readOnly = true,
+                                trailingIcon = {
+                                    Icon(Icons.Default.DateRange, contentDescription = "Pick start date")
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { contentDescription = "Start date" },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = fieldColors
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .clickable { showStartDatePicker = true }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Has End Date",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = titleCol
+                            )
+                            Switch(
+                                checked = formState.hasEndDate,
+                                onCheckedChange = viewModel::onHasEndDateChanged,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = accentTeal
+                                ),
+                                modifier = Modifier.semantics { contentDescription = "Toggle end date" }
+                            )
+                        }
+
+                        if (formState.hasEndDate) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box {
+                                OutlinedTextField(
+                                    value = formState.endDate?.let {
+                                        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(it))
+                                    } ?: "",
+                                    onValueChange = {},
+                                    label = { Text("End Date") },
+                                    readOnly = true,
+                                    trailingIcon = {
+                                        Icon(Icons.Default.DateRange, contentDescription = "Pick end date")
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics { contentDescription = "End date" },
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = fieldColors
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clickable { showEndDatePicker = true }
+                                )
+                            }
+                        }
+                    }
+
+                    // Card 3: Inventory & Notes
+                    CarePulseGlassCard {
+                        Text(
+                            text = "Inventory & Notes",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = accentTeal,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = formState.totalStock.toString(),
+                                onValueChange = { viewModel.onStockChanged(it.toIntOrNull() ?: 0) },
+                                label = { Text("Total Stock") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { contentDescription = "Total stock input" },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = fieldColors
+                            )
+
+                            OutlinedTextField(
+                                value = formState.refillThreshold.toString(),
+                                onValueChange = { viewModel.onRefillThresholdChanged(it.toIntOrNull() ?: 5) },
+                                label = { Text("Refill Alert At") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { contentDescription = "Refill threshold input" },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = fieldColors
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = formState.notes,
+                            onValueChange = viewModel::onNotesChanged,
+                            label = { Text("Doctor's Notes") },
+                            placeholder = { Text("Optional notes or instructions") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .semantics { contentDescription = "Notes input" },
+                            maxLines = 4,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = fieldColors
+                        )
+                    }
+
+                    CarePulsePrimaryButton(
+                        text = if (formState.isEditing) "Update Medicine" else "Save Medicine",
+                        onClick = viewModel::saveMedicine,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showStartDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = formState.startDate)
+        DatePickerDialog(
+            onDismissRequest = { showStartDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { viewModel.onStartDateChanged(it) }
+                    showStartDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStartDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showEndDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = formState.endDate ?: formState.startDate
+        )
+        DatePickerDialog(
+            onDismissRequest = { showEndDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { viewModel.onEndDateChanged(it) }
+                    showEndDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AddMedicineScreenPreview() {
+    AddMedicineScreen(onNavigateBack = {})
+}
