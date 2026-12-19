@@ -106,6 +106,9 @@ android {
         kotlinCompilerExtensionVersion = "1.5.8"
     }
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += listOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -160,6 +163,9 @@ dependencies {
 
     // WorkManager (weekly report & background scheduler)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // On-Device OCR (Google ML Kit Text Recognition — zero API key, offline)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     // SMTP Email (JavaMail for Android)
     implementation("com.sun.mail:android-mail:1.6.7")

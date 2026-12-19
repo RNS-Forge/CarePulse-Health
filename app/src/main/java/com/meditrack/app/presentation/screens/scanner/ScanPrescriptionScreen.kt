@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -175,6 +176,7 @@ fun ScanPrescriptionScreen(
             }
         },
         onRescan = viewModel::scanCurrentImage,
+        onAddBlankDraft = viewModel::addBlankDraft,
         onToggleDraft = viewModel::toggleSelection,
         onUpdateName = viewModel::updateName,
         onUpdateDosage = viewModel::updateDosage,
@@ -195,6 +197,7 @@ private fun ScanPrescriptionContent(
     onCapturePhoto: () -> Unit,
     onPickGallery: () -> Unit,
     onRescan: () -> Unit,
+    onAddBlankDraft: () -> Unit,
     onToggleDraft: (String) -> Unit,
     onUpdateName: (String, String) -> Unit,
     onUpdateDosage: (String, String) -> Unit,
@@ -222,6 +225,12 @@ private fun ScanPrescriptionContent(
         }
     }
 
+    LaunchedEffect(uiState.rawOcrText, uiState.drafts.size) {
+        if (uiState.rawOcrText.isNotBlank() && uiState.drafts.isEmpty()) {
+            showRawOcr = true
+        }
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -233,7 +242,7 @@ private fun ScanPrescriptionContent(
                     .padding(padding)
             ) {
                 CarePulsePageHeader(
-                    title = "AI Rx Scanner",
+                    title = "Rx OCR Scanner",
                     onBack = onNavigateBack
                 )
 
@@ -263,7 +272,7 @@ private fun ScanPrescriptionContent(
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "AI Prescription Scanner uses high-reasoning Vision OCR and maps extracted medicines directly to your authenticated CarePulse Health profile.",
+                                text = "Prescription Scanner uses on-device ML Kit OCR and maps extracted medicines directly to your authenticated CarePulse Health profile.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = subCol
                             )
@@ -284,7 +293,7 @@ private fun ScanPrescriptionContent(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "INTELLIGENT RX AUTO-ENTRY",
+                                    text = "OFFLINE ON-DEVICE RX SCANNER",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
@@ -293,7 +302,7 @@ private fun ScanPrescriptionContent(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Snap or upload a prescription. CarePulse extracts drug names, dosages, timings, and stock mapped for ${uiState.loggedInEmail ?: "your account"}.",
+                                text = "Snap or upload a prescription. Works offline using ML Kit Spatial OCR (main) + Clinical Lexicon parser (fallback) for ${uiState.loggedInEmail ?: "your account"}.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = subCol
                             )
@@ -368,7 +377,7 @@ private fun ScanPrescriptionContent(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Re-run AI Scan")
+                                            Text("Re-run OCR Scan")
                                         }
                                     }
                                 }
@@ -388,13 +397,13 @@ private fun ScanPrescriptionContent(
                                     )
                                     Column {
                                         Text(
-                                            text = "Analyzing Prescription...",
+                                            text = "Scanning Prescription...",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = titleCol
                                         )
                                         Text(
-                                            text = "Running Vision OCR + High-Model clinical DB mapping",
+                                            text = "Running on-device ML Kit OCR + clinical parser",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = subCol
                                         )
@@ -475,7 +484,7 @@ private fun ScanPrescriptionContent(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "DB Mapped",
+                                        text = uiState.extractionMethod.ifBlank { "DB Mapped" },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = CarePulseEmerald,
                                         fontWeight = FontWeight.SemiBold
@@ -496,6 +505,19 @@ private fun ScanPrescriptionContent(
                                 )
                             }
 
+                            OutlinedButton(
+                                onClick = onAddBlankDraft,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, accentTeal.copy(alpha = 0.4f))
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, tint = accentTeal, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add Another Medicine Row", color = accentTeal, fontWeight = FontWeight.Bold)
+                            }
+
                             val selectedCount = uiState.drafts.count { it.selected && it.name.isNotBlank() }
                             CarePulsePrimaryButton(
                                 text = "Save $selectedCount Medicine(s) to Schedule",
@@ -503,6 +525,19 @@ private fun ScanPrescriptionContent(
                                 enabled = selectedCount > 0,
                                 isLoading = uiState.isSaving
                             )
+                        } else if (uiState.rawOcrText.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = onAddBlankDraft,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, accentTeal.copy(alpha = 0.4f))
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, tint = accentTeal, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add Medicine Row from OCR", color = accentTeal, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
 
@@ -684,6 +719,7 @@ private fun ScanPrescriptionLoggedInPreview() {
             onCapturePhoto = {},
             onPickGallery = {},
             onRescan = {},
+            onAddBlankDraft = {},
             onToggleDraft = {},
             onUpdateName = { _, _ -> },
             onUpdateDosage = { _, _ -> },

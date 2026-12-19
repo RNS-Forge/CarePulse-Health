@@ -27,8 +27,7 @@ data class ScanPrescriptionUiState(
     val isSaving: Boolean = false,
     val rawOcrText: String = "",
     val drafts: List<ScannedMedicineDraft> = emptyList(),
-    val visionModel: String = "",
-    val mappingModel: String = "",
+    val extractionMethod: String = "",
     val errorMessage: String? = null
 )
 
@@ -104,9 +103,12 @@ class ScanPrescriptionViewModel @Inject constructor(
                         isScanning = false,
                         rawOcrText = result.rawOcrText,
                         drafts = result.medicines,
-                        visionModel = result.visionModel,
-                        mappingModel = result.mappingModel,
-                        errorMessage = null
+                        extractionMethod = result.extractionMethod,
+                        errorMessage = if (result.medicines.isEmpty()) {
+                            "Text was read via OCR, but no medicine pattern matched automatically. Check OCR text below or tap '+ Add Medicine Row'."
+                        } else {
+                            null
+                        }
                     )
                 },
                 onFailure = { error ->
@@ -121,6 +123,23 @@ class ScanPrescriptionViewModel @Inject constructor(
 
     fun toggleSelection(localId: String) {
         updateDraft(localId) { it.copy(selected = !it.selected) }
+    }
+
+    fun addBlankDraft() {
+        val blank = ScannedMedicineDraft(
+            name = "",
+            dosage = "1 tablet",
+            frequency = Frequency.ONCE_DAILY,
+            scheduledTimes = listOf("08:00"),
+            totalStock = 14,
+            refillThreshold = 5,
+            durationDays = 14,
+            notes = ""
+        )
+        _uiState.value = _uiState.value.copy(
+            drafts = _uiState.value.drafts + blank,
+            errorMessage = null
+        )
     }
 
     fun updateName(localId: String, name: String) {
