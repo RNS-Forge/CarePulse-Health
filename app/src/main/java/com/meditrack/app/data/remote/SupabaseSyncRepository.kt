@@ -149,9 +149,7 @@ class SupabaseSyncRepository @Inject constructor(
                     isVerified = account.isVerified,
                     createdAt = account.createdAt
                 )
-            ) {
-                onConflict = "email"
-            }
+            )
             Unit
         }.onFailure { Log.w(TAG, "upsertAccount failed: ${it.message}") }
     }
@@ -169,9 +167,7 @@ class SupabaseSyncRepository @Inject constructor(
                         dateOfBirth = dateOfBirth,
                         updatedAt = System.currentTimeMillis()
                     )
-                ) {
-                    onConflict = "email"
-                }
+                )
             }.onFailure { Log.w(TAG, "upsertProfile failed: ${it.message}") }
         }
 
@@ -181,7 +177,13 @@ class SupabaseSyncRepository @Inject constructor(
         val client = SupabaseClientProvider.client ?: return@withContext
         val owner = resolveOwnerEmail(medicine.ownerEmail) ?: return@withContext
         runCatching {
-            client.from("medicines").upsert(
+            client.from("medicines").delete {
+                filter {
+                    eq("owner_email", owner)
+                    eq("local_id", medicine.id)
+                }
+            }
+            client.from("medicines").insert(
                 SupabaseMedicineDto(
                     ownerEmail = owner,
                     localId = medicine.id,
@@ -200,9 +202,7 @@ class SupabaseSyncRepository @Inject constructor(
                     createdAt = medicine.createdAt,
                     alarmTone = medicine.alarmTone
                 )
-            ) {
-                onConflict = "owner_email,local_id"
-            }
+            )
         }.onFailure { Log.w(TAG, "syncMedicine failed: ${it.message}") }
     }
 
@@ -211,7 +211,14 @@ class SupabaseSyncRepository @Inject constructor(
             val client = SupabaseClientProvider.client ?: return@withContext
             val owner = resolveOwnerEmail(ownerEmail) ?: return@withContext
             runCatching {
-                client.from("dose_logs").upsert(
+                client.from("dose_logs").delete {
+                    filter {
+                        eq("owner_email", owner)
+                        eq("medicine_local_id", doseLog.medicineId)
+                        eq("scheduled_time", doseLog.scheduledTime)
+                    }
+                }
+                client.from("dose_logs").insert(
                     SupabaseDoseLogDto(
                         ownerEmail = owner,
                         localId = doseLog.id,
@@ -222,9 +229,7 @@ class SupabaseSyncRepository @Inject constructor(
                         status = doseLog.status,
                         notes = doseLog.notes
                     )
-                ) {
-                    onConflict = "owner_email,medicine_local_id,scheduled_time"
-                }
+                )
             }.onFailure { Log.w(TAG, "syncDoseLog failed: ${it.message}") }
         }
 
@@ -234,7 +239,13 @@ class SupabaseSyncRepository @Inject constructor(
         val client = SupabaseClientProvider.client ?: return@withContext
         val owner = resolveOwnerEmail(session.ownerEmail) ?: return@withContext
         runCatching {
-            client.from("chat_sessions").upsert(
+            client.from("chat_sessions").delete {
+                filter {
+                    eq("owner_email", owner)
+                    eq("local_id", session.id)
+                }
+            }
+            client.from("chat_sessions").insert(
                 SupabaseChatSessionDto(
                     ownerEmail = owner,
                     localId = session.id,
@@ -242,9 +253,7 @@ class SupabaseSyncRepository @Inject constructor(
                     createdAt = session.createdAt,
                     updatedAt = session.updatedAt
                 )
-            ) {
-                onConflict = "owner_email,local_id"
-            }
+            )
         }.onFailure { Log.w(TAG, "syncChatSession failed: ${it.message}") }
     }
 
@@ -253,7 +262,14 @@ class SupabaseSyncRepository @Inject constructor(
             val client = SupabaseClientProvider.client ?: return@withContext
             val owner = resolveOwnerEmail(ownerEmail) ?: return@withContext
             runCatching {
-                client.from("chat_messages").upsert(
+                client.from("chat_messages").delete {
+                    filter {
+                        eq("owner_email", owner)
+                        eq("session_local_id", message.sessionId)
+                        eq("local_id", message.id)
+                    }
+                }
+                client.from("chat_messages").insert(
                     SupabaseChatMessageDto(
                         ownerEmail = owner,
                         localId = message.id,
@@ -264,9 +280,7 @@ class SupabaseSyncRepository @Inject constructor(
                         actionSummary = message.actionSummary,
                         createdAt = message.createdAt
                     )
-                ) {
-                    onConflict = "owner_email,session_local_id,local_id"
-                }
+                )
             }.onFailure { Log.w(TAG, "syncChatMessage failed: ${it.message}") }
         }
 

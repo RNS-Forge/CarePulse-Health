@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,6 +88,7 @@ import com.meditrack.app.presentation.theme.CarePulseCyan
 import com.meditrack.app.presentation.theme.CarePulseEmerald
 import com.meditrack.app.presentation.theme.CarePulseNavy
 import com.meditrack.app.presentation.theme.CarePulseTeal
+import com.meditrack.app.presentation.theme.CarePulseTheme
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -560,7 +561,7 @@ fun AddMedicineScreen(
                                     imageVector = if (previewingToneId == selectedTone.id) {
                                         Icons.Filled.Stop
                                     } else {
-                                        Icons.Filled.VolumeUp
+                                        Icons.AutoMirrored.Filled.VolumeUp
                                     },
                                     contentDescription = "Preview tone",
                                     tint = accentTeal
@@ -878,5 +879,7 @@ fun AddMedicineScreen(
 @Preview(showBackground = true)
 @Composable
 private fun AddMedicineScreenPreview() {
-    AddMedicineScreen(onNavigateBack = {})
+    CarePulseTheme {
+        AddMedicineScreen(onNavigateBack = {})
+    }
 }

@@ -55,6 +55,8 @@ android {
         buildConfigField("String", "SMTP_USERNAME", secretField("SMTP_USERNAME"))
         buildConfigField("String", "SMTP_PASSWORD", secretField("SMTP_PASSWORD"))
         buildConfigField("String", "SMTP_FROM", secretField("SMTP_FROM"))
+        buildConfigField("String", "RESEND_API_KEY", secretField("RESEND_API_KEY"))
+        buildConfigField("String", "RESEND_FROM", secretField("RESEND_FROM"))
         buildConfigField("String", "QUICK_COMMERCE_API_KEY", secretField("QUICK_COMMERCE_API_KEY"))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

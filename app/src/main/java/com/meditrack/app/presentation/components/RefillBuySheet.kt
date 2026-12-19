@@ -70,9 +70,14 @@ fun RefillBuySheet(
     val titleCol = if (isDark) Color(0xFFEDF2F4) else CarePulseNavy
     val subCol = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
 
-    fun openUrl(url: String) {
-        runCatching {
+    fun openUrl(url: String, fallbackUrl: String? = null) {
+        val opened = runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.isSuccess
+        if (!opened && !fallbackUrl.isNullOrBlank()) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+            }
         }
     }
 
@@ -162,7 +167,12 @@ fun RefillBuySheet(
                         accentTeal = accentTeal,
                         titleCol = titleCol,
                         subCol = subCol,
-                        onBuyClick = { openUrl(product.deeplink) }
+                        onBuyClick = {
+                            openUrl(
+                                url = product.deeplink,
+                                fallbackUrl = searchResult.fallbackLinks.firstOrNull()?.second
+                            )
+                        }
                     )
                 }
 

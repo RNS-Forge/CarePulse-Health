@@ -29,15 +29,6 @@ class AlarmScheduler @Inject constructor(
         slotIndex: Int,
         alarmTone: String = AlarmToneCatalog.DEFAULT_TONE_ID
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (!alarmManager.canScheduleExactAlarms()) {
-                Log.w(TAG, "Cannot schedule exact alarms — permission not granted")
-                return
-            }
-        }
-
-        Log.d(TAG, "Scheduling dose alarm: medicine=$medicineName, id=$medicineId, slot=$slotIndex, tone=$alarmTone, trigger=${java.util.Date(triggerAtMillis)}")
-
         val requestCode = generateRequestCode(medicineId, triggerAtMillis, slotIndex)
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_MEDICINE_ID, medicineId)
@@ -55,21 +46,37 @@ class AlarmScheduler @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerAtMillis,
-            pendingIntent
-        )
+        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+
+        if (canExact) {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        } else {
+            Log.w(TAG, "Exact alarm permission not granted; using inexact setAndAllowWhileIdle fallback")
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
 
         // Schedule missed dose check 60 minutes later
-        scheduleMissedDoseCheck(medicineId, medicineName, triggerAtMillis, slotIndex)
+        scheduleMissedDoseCheck(medicineId, medicineName, triggerAtMillis, slotIndex, canExact)
     }
 
     private fun scheduleMissedDoseCheck(
         medicineId: Int,
         medicineName: String,
         scheduledTimeMillis: Long,
-        slotIndex: Int
+        slotIndex: Int,
+        canExact: Boolean = true
     ) {
         val missedCheckTime = scheduledTimeMillis + MISSED_CHECK_DELAY_MILLIS
         val requestCode = generateMissedCheckRequestCode(medicineId, scheduledTimeMillis, slotIndex)
@@ -87,11 +94,19 @@ class AlarmScheduler @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            missedCheckTime,
-            pendingIntent
-        )
+        if (canExact) {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                missedCheckTime,
+                pendingIntent
+            )
+        } else {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                missedCheckTime,
+                pendingIntent
+            )
+        }
     }
 
     fun cancelAllForMedicine(medicineId: Int) {
