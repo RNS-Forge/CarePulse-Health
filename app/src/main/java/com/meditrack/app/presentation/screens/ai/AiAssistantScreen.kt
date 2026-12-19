@@ -98,8 +98,8 @@ import com.meditrack.app.presentation.theme.CarePulseEmerald
 import com.meditrack.app.presentation.theme.CarePulseNavy
 import com.meditrack.app.presentation.theme.CarePulseRose
 import com.meditrack.app.presentation.theme.CarePulseTeal
+import com.meditrack.app.presentation.theme.CarePulseTheme
 import com.meditrack.app.presentation.theme.DancingScriptFontFamily
-import com.meditrack.app.presentation.theme.MediTrackTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -908,7 +908,7 @@ private fun ActionSummaryCard(
             val itemColor = when {
                 line.endsWith(": TAKEN") -> CarePulseEmerald
                 line.endsWith(": MISSED") -> CarePulseRose
-                line.endsWith(": SKIPPED") -> CarePulseAmber
+                line.endsWith(": PENDING") -> CarePulseAmber
                 else -> textColor
             }
             Text(
@@ -925,7 +925,7 @@ private fun ActionSummaryCard(
 @Preview(showBackground = true)
 @Composable
 private fun AiAssistantScreenPreview() {
-    MediTrackTheme {
+    CarePulseTheme {
         AiAssistantContent(
             messages = listOf(
                 ChatMessage(

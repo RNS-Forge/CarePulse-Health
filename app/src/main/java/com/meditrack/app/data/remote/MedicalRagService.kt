@@ -143,12 +143,12 @@ class MedicalRagService @Inject constructor() {
         val drugTerm = detectDrugTerm(query, medicines)
 
         val (openFdaChunk, openFdaSource, medlineChunks, medlineSources) = coroutineScope {
-            val fdaDeferred = async {
-                if (drugTerm != null) fetchOpenFdaLabel(drugTerm) else (null to null)
+            val fdaDeferred = async<Pair<String?, MedicalSourceLink?>> {
+                if (drugTerm != null) fetchOpenFdaLabel(drugTerm) else Pair(null, null)
             }
-            val medlineDeferred = async {
+            val medlineDeferred = async<Pair<List<String>, List<MedicalSourceLink>>> {
                 val searchTopic = drugTerm ?: extractQueryTopic(query)
-                if (searchTopic != null) fetchMedlinePlusTopics(searchTopic) else (emptyList<String>() to emptyList())
+                if (searchTopic != null) fetchMedlinePlusTopics(searchTopic) else Pair(emptyList(), emptyList())
             }
             val (fdaText, fdaLink) = fdaDeferred.await()
             val (mlTexts, mlLinks) = medlineDeferred.await()
@@ -259,9 +259,8 @@ class MedicalRagService @Inject constructor() {
         val sortedLogs = doseLogs.sortedByDescending { it.scheduledTime }
         val taken = sortedLogs.count { it.status == DoseStatus.TAKEN }
         val missed = sortedLogs.count { it.status == DoseStatus.MISSED }
-        val skipped = sortedLogs.count { it.status == DoseStatus.SKIPPED }
         val pending = sortedLogs.count { it.status == DoseStatus.PENDING }
-        sb.appendLine("Dose Log Summary (total=${sortedLogs.size}): Taken=$taken, Missed=$missed, Skipped=$skipped, Pending=$pending")
+        sb.appendLine("Dose Log Summary (total=${sortedLogs.size}): Taken=$taken, Missed=$missed, Pending=$pending")
         sb.appendLine("Recent Dose Logs (most recent up to 25):")
         if (sortedLogs.isEmpty()) {
             sb.appendLine("- No dose logs recorded yet.")
@@ -326,18 +325,18 @@ class MedicalRagService @Inject constructor() {
     }
 
     private suspend fun fetchOpenFdaLabel(drugTerm: String): Pair<String?, MedicalSourceLink?> {
-        return runCatching {
+        return runCatching<Pair<String?, MedicalSourceLink?>> {
             val cleanTerm = drugTerm.replace("\"", "").trim()
             val searchExpr = "openfda.brand_name:\"$cleanTerm\"+openfda.generic_name:\"$cleanTerm\""
             val response = client.get("https://api.fda.gov/drug/label.json") {
                 parameter("search", searchExpr)
                 parameter("limit", 1)
             }
-            if (!response.status.isSuccess()) return@runCatching null to null
+            if (!response.status.isSuccess()) return@runCatching Pair(null, null)
 
             val root = jsonParser.parseToJsonElement(response.bodyAsText()).jsonObject
             val firstResult = (root["results"] as? JsonArray)?.firstOrNull() as? JsonObject
-                ?: return@runCatching null to null
+                ?: return@runCatching Pair(null, null)
 
             fun firstSnippet(key: String, maxLen: Int = 380): String? {
                 val arr = firstResult[key] as? JsonArray ?: return null
@@ -360,7 +359,7 @@ class MedicalRagService @Inject constructor() {
                 firstSnippet("drug_interactions")?.let { "Interactions: $it" },
                 firstSnippet("adverse_reactions")?.let { "Common Reactions: $it" }
             )
-            if (parts.size <= 1) return@runCatching null to null
+            if (parts.size <= 1) return@runCatching Pair(null, null)
 
             val encoded = Uri.encode(generic)
             val link = MedicalSourceLink(
@@ -368,18 +367,18 @@ class MedicalRagService @Inject constructor() {
                 url = "https://dailymed.nlm.nih.gov/dailymed/search.cfm?query=$encoded",
                 provider = "OpenFDA / NIH"
             )
-            parts.joinToString("\n") to link
-        }.getOrElse { null to null }
+            Pair(parts.joinToString("\n"), link)
+        }.getOrElse { Pair(null, null) }
     }
 
     private suspend fun fetchMedlinePlusTopics(topic: String): Pair<List<String>, List<MedicalSourceLink>> {
-        return runCatching {
+        return runCatching<Pair<List<String>, List<MedicalSourceLink>>> {
             val response = client.get("https://wsearch.nlm.nih.gov/ws/query") {
                 parameter("db", "healthTopics")
                 parameter("term", topic)
                 parameter("retmax", 2)
             }
-            if (!response.status.isSuccess()) return@runCatching emptyList<String>() to emptyList()
+            if (!response.status.isSuccess()) return@runCatching Pair(emptyList(), emptyList())
 
             val xml = response.bodyAsText()
             val docRegex = Regex("""<document[^>]*url="([^"]+)"[^>]*>(.*?)</document>""", RegexOption.DOT_MATCHES_ALL)
@@ -401,8 +400,8 @@ class MedicalRagService @Inject constructor() {
                     links += MedicalSourceLink(title = title, url = url, provider = "NIH MedlinePlus")
                 }
             }
-            summaries to links
-        }.getOrElse { emptyList<String>() to emptyList() }
+            Pair(summaries.toList(), links.toList())
+        }.getOrElse { Pair(emptyList(), emptyList()) }
     }
 
     private fun stripHtml(raw: String): String =

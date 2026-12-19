@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -89,7 +90,7 @@ import com.meditrack.app.presentation.theme.CarePulseNavy
 import com.meditrack.app.presentation.theme.CarePulseRose
 import com.meditrack.app.presentation.theme.CarePulseRoseLight
 import com.meditrack.app.presentation.theme.CarePulseTeal
-import com.meditrack.app.presentation.theme.MediTrackTheme
+import com.meditrack.app.presentation.theme.CarePulseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -512,6 +513,7 @@ private fun ScanPrescriptionContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScannedMedicineDraftCard(
     draft: ScannedMedicineDraft,
@@ -660,7 +662,7 @@ private fun decodeThumbnail(context: Context, uri: Uri): Bitmap? {
 @Preview(showBackground = true)
 @Composable
 private fun ScanPrescriptionLoggedInPreview() {
-    MediTrackTheme {
+    CarePulseTheme {
         ScanPrescriptionContent(
             uiState = ScanPrescriptionUiState(
                 isLoggedIn = true,

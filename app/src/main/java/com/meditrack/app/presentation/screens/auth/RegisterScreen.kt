@@ -45,8 +45,8 @@ import com.meditrack.app.presentation.theme.CarePulseCyan
 import com.meditrack.app.presentation.theme.CarePulseNavy
 import com.meditrack.app.presentation.theme.CarePulseRose
 import com.meditrack.app.presentation.theme.CarePulseTeal
+import com.meditrack.app.presentation.theme.CarePulseTheme
 import com.meditrack.app.presentation.theme.DancingScriptFontFamily
-import com.meditrack.app.presentation.theme.MediTrackTheme
 
 @Composable
 fun RegisterScreen(
@@ -267,7 +267,7 @@ fun RegisterScreen(
 @Preview(showBackground = true)
 @Composable
 private fun RegisterPreview() {
-    MediTrackTheme {
+    CarePulseTheme {
         RegisterScreen(onNavigateBack = {}, onRegisterSuccess = {})
     }
 }

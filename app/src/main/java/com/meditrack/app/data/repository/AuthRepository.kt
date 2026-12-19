@@ -180,6 +180,7 @@ class AuthRepository @Inject constructor(
             if (isFeatureEnabled && firebaseAuth != null) {
                 return@withContext runCatching {
                     firebaseAuth!!.sendPasswordResetEmail(cleanEmail).await()
+                    Unit
                 }
             }
             return@withContext Result.failure(IllegalStateException("No account found for $cleanEmail"))
@@ -259,6 +260,10 @@ class AuthRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             firebaseAuth?.signOut()
             appPreferences.setLoggedInEmail(null)
+            val currentProfile = userDao.getUserSync()
+            if (currentProfile != null && currentProfile.email != null) {
+                userDao.insertUser(currentProfile.copy(email = null))
+            }
         }
     }
 

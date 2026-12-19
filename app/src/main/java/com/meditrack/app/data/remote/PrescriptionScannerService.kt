@@ -103,8 +103,16 @@ class PrescriptionScannerService @Inject constructor(
 ) {
     companion object {
         private const val GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-        private const val VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
-        private const val HIGH_REASONING_MODEL = "llama-3.3-70b-versatile"
+        private val VISION_MODELS = listOf(
+            "qwen/qwen3.8-27b",
+            "meta-models/muse-spark-open",
+            "meta-llama/llama-4-scout-17b-16e-instruct"
+        )
+        private val HIGH_REASONING_MODELS = listOf(
+            "openai/gpt-oss-120b",
+            "qwen/qwen3.8-27b",
+            "openai/gpt-oss-20b"
+        )
         private const val MAX_IMAGE_DIM = 1600
     }
 
@@ -137,13 +145,15 @@ class PrescriptionScannerService @Inject constructor(
                     )
 
                 // Pass 1: Vision OCR + initial medicine detection
-                val visionContent = callGroqVision(apiKey, base64Image)
+                val (usedVisionModel, visionContent) = callGroqVision(apiKey, base64Image)
                 val visionParsed = parseExtractionJson(visionContent)
                 val rawOcr = visionParsed.first.ifBlank { visionContent }
 
                 // Pass 2: High-model reasoning refinement & exact CarePulse DB field mapping
+                var usedMappingModel = usedVisionModel
                 val refinedMedicines = try {
-                    val refinedJson = callGroqHighModelMapping(apiKey, rawOcr, visionContent)
+                    val (modelUsed, refinedJson) = callGroqHighModelMapping(apiKey, rawOcr, visionContent)
+                    usedMappingModel = modelUsed
                     val (_, mapped) = parseExtractionJson(refinedJson)
                     mapped.ifEmpty { visionParsed.second }
                 } catch (_: Exception) {
@@ -160,8 +170,8 @@ class PrescriptionScannerService @Inject constructor(
                     PrescriptionScanResult(
                         rawOcrText = rawOcr,
                         medicines = refinedMedicines,
-                        visionModel = VISION_MODEL,
-                        mappingModel = HIGH_REASONING_MODEL
+                        visionModel = usedVisionModel,
+                        mappingModel = usedMappingModel
                     )
                 )
             } catch (e: Exception) {
@@ -169,7 +179,7 @@ class PrescriptionScannerService @Inject constructor(
             }
         }
 
-    private suspend fun callGroqVision(apiKey: String, base64Jpeg: String): String {
+    private suspend fun callGroqVision(apiKey: String, base64Jpeg: String): Pair<String, String> {
         val systemInstruction = """
             You are an expert medical prescription OCR and structured data extractor for CarePulse Health.
             Carefully transcribe all visible text from the prescription image (medicine names, strengths/dosages, regimens like OD/BD/TDS/QID/HS/SOS, durations, meal instructions, and quantities), then extract every prescribed medicine into strict JSON.
@@ -191,43 +201,35 @@ class PrescriptionScannerService @Inject constructor(
             }
         """.trimIndent()
 
-        val payload = buildJsonObject {
-            put("model", VISION_MODEL)
-            put("temperature", 0.1)
-            put("max_tokens", 2048)
-            put(
-                "messages",
-                buildJsonArray {
-                    add(
-                        buildJsonObject {
-                            put("role", "system")
-                            put("content", systemInstruction)
-                        }
-                    )
-                    add(
-                        buildJsonObject {
-                            put("role", "user")
-                            put(
-                                "content",
-                                buildJsonArray {
-                                    add(
-                                        buildJsonObject {
-                                            put("type", "text")
-                                            put(
-                                                "text",
-                                                "Read this prescription image and return the OCR transcription and structured CarePulse medicines JSON."
-                                            )
-                                        }
+        val messages = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("role", "system")
+                    put("content", systemInstruction)
+                }
+            )
+            add(
+                buildJsonObject {
+                    put("role", "user")
+                    put(
+                        "content",
+                        buildJsonArray {
+                            add(
+                                buildJsonObject {
+                                    put("type", "text")
+                                    put(
+                                        "text",
+                                        "Read this prescription image and return the OCR transcription and structured CarePulse medicines JSON."
                                     )
-                                    add(
+                                }
+                            )
+                            add(
+                                buildJsonObject {
+                                    put("type", "image_url")
+                                    put(
+                                        "image_url",
                                         buildJsonObject {
-                                            put("type", "image_url")
-                                            put(
-                                                "image_url",
-                                                buildJsonObject {
-                                                    put("url", "data:image/jpeg;base64,$base64Jpeg")
-                                                }
-                                            )
+                                            put("url", "data:image/jpeg;base64,$base64Jpeg")
                                         }
                                     )
                                 }
@@ -238,14 +240,21 @@ class PrescriptionScannerService @Inject constructor(
             )
         }
 
-        return postGroqCompletion(apiKey, payload)
+        return postWithModelFallback(apiKey, VISION_MODELS) { modelId ->
+            buildJsonObject {
+                put("model", modelId)
+                put("temperature", 0.1)
+                put("max_tokens", 2048)
+                put("messages", messages)
+            }
+        }
     }
 
     private suspend fun callGroqHighModelMapping(
         apiKey: String,
         rawOcr: String,
         initialVisionOutput: String
-    ): String {
+    ): Pair<String, String> {
         val systemInstruction = """
             You are a clinical pharmacist normalization engine for CarePulse Health's Room database.
             Given prescription OCR text and an initial extraction, normalize and verify every medicine so it maps cleanly to CarePulse database columns:
@@ -265,37 +274,58 @@ class PrescriptionScannerService @Inject constructor(
             { "ocr_text": "...", "medicines": [ ... ] }
         """.trimIndent()
 
-        val payload = buildJsonObject {
-            put("model", HIGH_REASONING_MODEL)
-            put("temperature", 0.0)
-            put("max_tokens", 2048)
-            put(
-                "response_format",
-                buildJsonObject { put("type", "json_object") }
+        val messages = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("role", "system")
+                    put("content", systemInstruction)
+                }
             )
-            put(
-                "messages",
-                buildJsonArray {
-                    add(
-                        buildJsonObject {
-                            put("role", "system")
-                            put("content", systemInstruction)
-                        }
-                    )
-                    add(
-                        buildJsonObject {
-                            put("role", "user")
-                            put(
-                                "content",
-                                "OCR Text:\n$rawOcr\n\nInitial Vision JSON:\n$initialVisionOutput"
-                            )
-                        }
+            add(
+                buildJsonObject {
+                    put("role", "user")
+                    put(
+                        "content",
+                        "OCR Text:\n$rawOcr\n\nInitial Vision JSON:\n$initialVisionOutput"
                     )
                 }
             )
         }
 
-        return postGroqCompletion(apiKey, payload)
+        return postWithModelFallback(apiKey, HIGH_REASONING_MODELS) { modelId ->
+            buildJsonObject {
+                put("model", modelId)
+                put("temperature", 0.0)
+                put("max_tokens", 2048)
+                put("response_format", buildJsonObject { put("type", "json_object") })
+                put("messages", messages)
+            }
+        }
+    }
+
+    private suspend fun postWithModelFallback(
+        apiKey: String,
+        candidates: List<String>,
+        buildPayload: (String) -> JsonObject
+    ): Pair<String, String> {
+        var lastException: Exception? = null
+        for (modelId in candidates) {
+            try {
+                return modelId to postGroqCompletion(apiKey, buildPayload(modelId))
+            } catch (e: Exception) {
+                lastException = e
+                val msg = e.message.orEmpty()
+                if (msg.contains("401")) throw e
+                // If response_format json_object caused 400, retry without it
+                if (msg.contains("400") && msg.contains("response_format", ignoreCase = true)) {
+                    val stripped = buildJsonObject {
+                        buildPayload(modelId).forEach { (k, v) -> if (k != "response_format") put(k, v) }
+                    }
+                    runCatching { return modelId to postGroqCompletion(apiKey, stripped) }
+                }
+            }
+        }
+        throw lastException ?: IllegalStateException("No supported Groq model succeeded.")
     }
 
     private suspend fun postGroqCompletion(apiKey: String, payload: JsonObject): String {
@@ -360,7 +390,8 @@ class PrescriptionScannerService @Inject constructor(
     }
 
     private fun extractJsonObjectSlice(text: String): String? {
-        val cleaned = text.trim()
+        val withoutThink = text.replace(Regex("""<think>.*?</think>""", RegexOption.DOT_MATCHES_ALL), "").trim()
+        val cleaned = withoutThink
             .removePrefix("```json")
             .removePrefix("```")
             .removeSuffix("```")

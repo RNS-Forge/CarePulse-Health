@@ -6,6 +6,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -59,7 +60,12 @@ class GroqAiService @Inject constructor() {
 
     companion object {
         private const val GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-        private const val CHAT_MODEL = "llama-3.3-70b-versatile"
+        private const val GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
+        private val CHAT_MODEL_CANDIDATES = listOf(
+            "openai/gpt-oss-120b",
+            "qwen/qwen3.8-27b",
+            "openai/gpt-oss-20b"
+        )
     }
 
     private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -114,44 +120,119 @@ class GroqAiService @Inject constructor() {
                 )
             }
 
-            val payload = buildJsonObject {
-                put("model", CHAT_MODEL)
-                put("temperature", 0.2)
-                put("max_tokens", 1600)
-                put(
-                    "response_format",
-                    buildJsonObject { put("type", "json_object") }
-                )
-                put("messages", messagesJson)
-            }
-
-            val response = client.post(GROQ_URL) {
-                contentType(ContentType.Application.Json)
-                header(HttpHeaders.Authorization, "Bearer $apiKey")
-                setBody(payload)
-            }
-            val bodyText = response.bodyAsText()
-            if (!response.status.isSuccess()) {
-                return offlineFallback(
-                    userQuery = userQuery,
-                    reason = "AI service returned HTTP ${response.status.value}."
-                )
-            }
-
-            val root = jsonParser.parseToJsonElement(bodyText).jsonObject
-            val content = root["choices"]?.jsonArray
-                ?.firstOrNull()?.jsonObject
-                ?.get("message")?.jsonObject
-                ?.get("content")?.jsonPrimitive?.contentOrNull
-                ?: return offlineFallback(userQuery, "Empty AI response.")
-
+            val content = requestWithModelFallback(apiKey, messagesJson)
             parseStructuredResponse(content)
         } catch (e: Exception) {
             offlineFallback(
                 userQuery = userQuery,
-                reason = "Connection issue (${e.localizedMessage ?: "offline"})."
+                reason = e.message ?: e.localizedMessage ?: "offline"
             )
         }
+    }
+
+    private suspend fun requestWithModelFallback(
+        apiKey: String,
+        messagesJson: JsonArray
+    ): String {
+        val tried = linkedSetOf<String>()
+        var lastError = "Unable to reach Groq chat model."
+
+        suspend fun tryModel(modelId: String): String? {
+            if (!tried.add(modelId)) return null
+            val payloadWithJson = buildJsonObject {
+                put("model", modelId)
+                put("temperature", 0.2)
+                put("max_tokens", 1600)
+                put("response_format", buildJsonObject { put("type", "json_object") })
+                put("messages", messagesJson)
+            }
+
+            val firstResp = client.post(GROQ_URL) {
+                contentType(ContentType.Application.Json)
+                header(HttpHeaders.Authorization, "Bearer $apiKey")
+                setBody(payloadWithJson)
+            }
+            val firstBody = firstResp.bodyAsText()
+            if (firstResp.status.isSuccess()) {
+                return extractChoiceContent(firstBody)
+            }
+
+            // If response_format json_object isn't supported on this model, retry plain text JSON prompt
+            if (firstResp.status.value == 400 && firstBody.contains("response_format", ignoreCase = true)) {
+                val plainPayload = buildJsonObject {
+                    put("model", modelId)
+                    put("temperature", 0.2)
+                    put("max_tokens", 1600)
+                    put("messages", messagesJson)
+                }
+                val retryResp = client.post(GROQ_URL) {
+                    contentType(ContentType.Application.Json)
+                    header(HttpHeaders.Authorization, "Bearer $apiKey")
+                    setBody(plainPayload)
+                }
+                val retryBody = retryResp.bodyAsText()
+                if (retryResp.status.isSuccess()) {
+                    return extractChoiceContent(retryBody)
+                }
+                lastError = "AI service returned HTTP ${retryResp.status.value}"
+            } else {
+                lastError = when (firstResp.status.value) {
+                    401 -> "Invalid Groq API key (HTTP 401)"
+                    404 -> "Model $modelId unavailable (HTTP 404)"
+                    else -> "AI service returned HTTP ${firstResp.status.value}"
+                }
+                if (firstResp.status.value == 401) {
+                    throw IllegalStateException(lastError)
+                }
+            }
+            return null
+        }
+
+        for (candidate in CHAT_MODEL_CANDIDATES) {
+            val result = tryModel(candidate)
+            if (result != null) return result
+        }
+
+        // Dynamic fallback: query active Groq models list in case defaults changed
+        val liveCandidates = fetchLiveChatModels(apiKey)
+        for (liveModel in liveCandidates) {
+            val result = tryModel(liveModel)
+            if (result != null) return result
+        }
+
+        throw IllegalStateException(lastError)
+    }
+
+    private suspend fun fetchLiveChatModels(apiKey: String): List<String> {
+        return runCatching {
+            val resp = client.get(GROQ_MODELS_URL) {
+                header(HttpHeaders.Authorization, "Bearer $apiKey")
+            }
+            if (!resp.status.isSuccess()) return@runCatching emptyList()
+            val root = jsonParser.parseToJsonElement(resp.bodyAsText()).jsonObject
+            val data = root["data"] as? JsonArray ?: return@runCatching emptyList()
+            val excludedTokens = listOf("whisper", "tts", "guard", "orpheus", "playai", "embed")
+            data.mapNotNull { el ->
+                val id = (el as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (id.isBlank() || excludedTokens.any { id.contains(it, ignoreCase = true) }) null else id
+            }.sortedByDescending { id ->
+                when {
+                    id.contains("120b") -> 4
+                    id.contains("qwen") -> 3
+                    id.contains("llama") -> 2
+                    else -> 1
+                }
+            }.take(5)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun extractChoiceContent(bodyText: String): String {
+        val root = jsonParser.parseToJsonElement(bodyText).jsonObject
+        return root["choices"]?.jsonArray
+            ?.firstOrNull()?.jsonObject
+            ?.get("message")?.jsonObject
+            ?.get("content")?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalStateException("Empty AI response.")
     }
 
     suspend fun askGroq(prompt: String, medicineContext: String): String {
@@ -214,17 +295,22 @@ class GroqAiService @Inject constructor() {
     """.trimIndent()
 
     private fun parseStructuredResponse(rawContent: String): AiAssistantResult {
-        val cleaned = rawContent.trim()
+        val withoutThink = rawContent.replace(Regex("""<think>.*?</think>""", RegexOption.DOT_MATCHES_ALL), "").trim()
+        val unwrapped = withoutThink
             .removePrefix("```json")
             .removePrefix("```")
             .removeSuffix("```")
             .trim()
-        val obj = runCatching { jsonParser.parseToJsonElement(cleaned).jsonObject }.getOrNull()
-            ?: return AiAssistantResult(replyText = rawContent)
+        val start = unwrapped.indexOf('{')
+        val end = unwrapped.lastIndexOf('}')
+        val jsonSlice = if (start >= 0 && end > start) unwrapped.substring(start, end + 1) else unwrapped
+
+        val obj = runCatching { jsonParser.parseToJsonElement(jsonSlice).jsonObject }.getOrNull()
+            ?: return AiAssistantResult(replyText = withoutThink.ifBlank { rawContent })
 
         val reply = obj["reply"]?.jsonPrimitive?.contentOrNull?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: rawContent
+            ?: withoutThink.ifBlank { rawContent }
 
         val actionType = obj["action_type"]?.jsonPrimitive?.contentOrNull?.trim()?.uppercase().orEmpty()
         val action: AiIntentAction = when (actionType) {

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -111,7 +114,15 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                CarePulsePageHeader(title = "Settings")
+                CarePulsePageHeader(
+                    title = "Settings",
+                    rightActionLabel = if (uiState.isLoggedIn) "Log Out" else "Log In",
+                    rightActionIcon = if (uiState.isLoggedIn) Icons.AutoMirrored.Filled.Logout else Icons.AutoMirrored.Filled.Login,
+                    onRightAction = {
+                        if (uiState.isLoggedIn) viewModel.signOut()
+                        else onNavigateToLogin()
+                    }
+                )
 
                 Column(
                     modifier = Modifier
@@ -120,6 +131,56 @@ fun SettingsScreen(
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    CarePulseGlassCard {
+                        Text(
+                            text = "ACCOUNT",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = accentTeal
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (uiState.isLoggedIn) {
+                            Text(
+                                text = "Signed in as ${uiState.email.ifBlank { "CarePulse Member" }}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = titleCol
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "AI Prescription Scanner, weekly email reports, and out-of-stock alerts are active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subCol
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CarePulsePrimaryButton(
+                                text = "Log Out",
+                                leadingIcon = Icons.AutoMirrored.Filled.Logout,
+                                onClick = { viewModel.signOut() }
+                            )
+                        } else {
+                            Text(
+                                text = "Guest Mode (Not Signed In)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = titleCol
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Log in or create an account to unlock AI Prescription Scanner, OTP-verified email alerts, and weekly adherence reports.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subCol
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CarePulsePrimaryButton(
+                                text = "Log In / Create Account",
+                                leadingIcon = Icons.AutoMirrored.Filled.Login,
+                                onClick = onNavigateToLogin
+                            )
+                        }
+                    }
+
                     CarePulseGlassCard {
                         Text(
                             text = "PROFILE",
@@ -349,54 +410,6 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = subCol
                         )
-                    }
-
-                    CarePulseGlassCard {
-                        Text(
-                            text = "ACCOUNT",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = accentTeal
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        if (uiState.isLoggedIn) {
-                            Text(
-                                text = uiState.email.ifBlank { "CarePulse Member" },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = titleCol
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "AI Prescription Scanner, weekly email reports, and out-of-stock email alerts are active.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = subCol
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            CarePulsePrimaryButton(
-                                text = "Sign Out",
-                                onClick = { viewModel.signOut() }
-                            )
-                        } else {
-                            Text(
-                                text = "Guest Mode",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = titleCol
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Sign in to unlock AI Prescription Scanner, OTP-verified email alerts, and weekly adherence reports.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = subCol
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            CarePulsePrimaryButton(
-                                text = "Sign In / Create Account",
-                                onClick = onNavigateToLogin
-                            )
-                        }
                     }
 
                     val dangerBg = if (isDark) Color(0xFF3B1B22) else CarePulseRoseLight.copy(alpha = 0.75f)
