@@ -17,11 +17,11 @@ class AlarmReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
 
         val medicineId = intent.getIntExtra(AlarmScheduler.EXTRA_MEDICINE_ID, -1)
-        val medicineName = intent.getStringExtra(AlarmScheduler.EXTRA_MEDICINE_NAME) ?: return
+        val medicineName = intent.getStringExtra(AlarmScheduler.EXTRA_MEDICINE_NAME)
         val dosage = intent.getStringExtra(AlarmScheduler.EXTRA_DOSAGE) ?: ""
         val scheduledTime = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_TIME, 0L)
 
-        if (medicineId == -1 || scheduledTime == 0L) {
+        if (medicineId == -1 || scheduledTime == 0L || medicineName.isNullOrBlank()) {
             pendingResult.finish()
             return
         }

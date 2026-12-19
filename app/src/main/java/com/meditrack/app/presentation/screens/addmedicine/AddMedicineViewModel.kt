@@ -7,6 +7,7 @@ import com.meditrack.app.alarm.AlarmScheduler
 import com.meditrack.app.domain.model.Frequency
 import com.meditrack.app.domain.model.Medicine
 import com.meditrack.app.domain.usecase.AddMedicineUseCase
+import com.meditrack.app.data.repository.AuthRepository
 import com.meditrack.app.data.repository.MedicineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,9 +41,14 @@ data class AddMedicineFormState(
     val notes: String = "",
     val isEditing: Boolean = false,
     val editingMedicineId: Int? = null,
+    val existingTotalStock: Int? = null,
+    val existingRemainingStock: Int? = null,
+    val existingCreatedAt: Long? = null,
+    val existingOwnerEmail: String? = null,
     val nameError: String? = null,
     val dosageError: String? = null,
-    val timesError: String? = null
+    val timesError: String? = null,
+    val isLoggedIn: Boolean = false
 )
 
 sealed class SaveResult {
@@ -54,6 +60,7 @@ sealed class SaveResult {
 class AddMedicineViewModel @Inject constructor(
     private val addMedicineUseCase: AddMedicineUseCase,
     private val medicineRepository: MedicineRepository,
+    private val authRepository: AuthRepository,
     private val alarmScheduler: AlarmScheduler,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -65,6 +72,11 @@ class AddMedicineViewModel @Inject constructor(
     val saveResult: SharedFlow<SaveResult> = _saveResult.asSharedFlow()
 
     init {
+        viewModelScope.launch {
+            authRepository.isLoggedInFlow.collect { loggedIn ->
+                _formState.value = _formState.value.copy(isLoggedIn = loggedIn)
+            }
+        }
         val medicineId = savedStateHandle.get<Int>("medicineId")
         if (medicineId != null && medicineId != -1) {
             loadMedicine(medicineId)
@@ -88,7 +100,11 @@ class AddMedicineViewModel @Inject constructor(
                     color = medicine.color,
                     notes = medicine.notes ?: "",
                     isEditing = true,
-                    editingMedicineId = medicineId
+                    editingMedicineId = medicineId,
+                    existingTotalStock = medicine.totalStock,
+                    existingRemainingStock = medicine.remainingStock,
+                    existingCreatedAt = medicine.createdAt,
+                    existingOwnerEmail = medicine.ownerEmail
                 )
             }
         }
@@ -197,6 +213,13 @@ class AddMedicineViewModel @Inject constructor(
         if (hasError) return
 
         viewModelScope.launch {
+            val ownerEmail = authRepository.currentEmailSync() ?: state.existingOwnerEmail
+            val resolvedRemaining = if (state.isEditing && state.existingRemainingStock != null) {
+                val delta = state.totalStock - (state.existingTotalStock ?: state.totalStock)
+                (state.existingRemainingStock + delta).coerceIn(0, state.totalStock)
+            } else {
+                state.totalStock
+            }
             val medicine = Medicine(
                 id = state.editingMedicineId ?: 0,
                 name = state.name.trim(),
@@ -206,11 +229,13 @@ class AddMedicineViewModel @Inject constructor(
                 startDate = state.startDate,
                 endDate = if (state.hasEndDate) state.endDate else null,
                 totalStock = state.totalStock,
-                remainingStock = if (state.isEditing) state.totalStock else state.totalStock,
+                remainingStock = resolvedRemaining,
                 refillThreshold = state.refillThreshold,
                 notes = state.notes.ifBlank { null },
                 color = state.color,
-                isActive = true
+                isActive = true,
+                createdAt = state.existingCreatedAt ?: System.currentTimeMillis(),
+                ownerEmail = ownerEmail
             )
 
             try {

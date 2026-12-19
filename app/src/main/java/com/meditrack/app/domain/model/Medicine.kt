@@ -14,7 +14,8 @@ data class Medicine(
     val notes: String? = null,
     val color: Int,
     val isActive: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val ownerEmail: String? = null
 )
 
 enum class Frequency(val displayName: String, val timesPerDay: Int) {

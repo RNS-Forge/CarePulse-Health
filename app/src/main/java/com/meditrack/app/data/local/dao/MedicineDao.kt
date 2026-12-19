@@ -24,6 +24,9 @@ interface MedicineDao {
     @Query("SELECT * FROM medicines WHERE isActive = 1 ORDER BY createdAt DESC")
     fun getAllActiveMedicines(): Flow<List<MedicineEntity>>
 
+    @Query("SELECT * FROM medicines WHERE isActive = 1 AND (ownerEmail IS NULL OR ownerEmail = :email) ORDER BY createdAt DESC")
+    fun getActiveMedicinesForUser(email: String): Flow<List<MedicineEntity>>
+
     @Query("SELECT * FROM medicines ORDER BY createdAt DESC")
     fun getAllMedicines(): Flow<List<MedicineEntity>>
 

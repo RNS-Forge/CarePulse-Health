@@ -22,17 +22,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.meditrack.app.presentation.components.CarePulsePrimaryButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,8 +78,18 @@ fun ReportScreen(
     val totalTaken = uiState.dailyBarData.sumOf { it.taken }
     val totalMissed = uiState.dailyBarData.sumOf { it.missed }
     val totalDoses = totalTaken + totalMissed
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    Scaffold(containerColor = Color.Transparent) { padding ->
+    LaunchedEffect(Unit) {
+        viewModel.emailFeedback.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
         CarePulseBackground {
             Column(
                 modifier = Modifier
@@ -149,6 +165,13 @@ fun ReportScreen(
                                 }
                             }
                         }
+
+                        CarePulsePrimaryButton(
+                            text = "Email Weekly Report",
+                            onClick = { viewModel.sendWeeklyReportEmail() },
+                            leadingIcon = Icons.Default.Email,
+                            isLoading = uiState.isSendingEmail
+                        )
 
                         // Monthly Adherence Ring Card
                         CarePulseGlassCard {

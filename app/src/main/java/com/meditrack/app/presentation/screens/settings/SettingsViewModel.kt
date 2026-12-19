@@ -2,6 +2,7 @@ package com.meditrack.app.presentation.screens.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meditrack.app.data.local.dao.ChatDao
 import com.meditrack.app.data.local.dao.UserDao
 import com.meditrack.app.data.local.entity.UserEntity
 import com.meditrack.app.data.preferences.AppPreferences
@@ -23,6 +24,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val displayName: String = "User",
     val email: String = "",
+    val isLoggedIn: Boolean = false,
     val dateOfBirth: Long? = null,
     val notificationsEnabled: Boolean = true,
     val reminderLeadMinutes: Int = 0,
@@ -34,6 +36,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val userDao: UserDao,
+    private val chatDao: ChatDao,
     private val appPreferences: AppPreferences,
     private val authRepository: AuthRepository,
     private val medicineRepository: MedicineRepository,
@@ -53,11 +56,17 @@ class SettingsViewModel @Inject constructor(
 
     private fun loadSettings() {
         viewModelScope.launch {
-            combine(userDao.getUser(), appPreferences.state) { user, prefs ->
+            combine(
+                userDao.getUser(),
+                appPreferences.state,
+                authRepository.isLoggedInFlow,
+                authRepository.loggedInEmailFlow
+            ) { user, prefs, loggedIn, loggedInEmail ->
                 val u = user ?: UserEntity()
                 _uiState.value = SettingsUiState(
                     displayName = u.displayName,
-                    email = u.email ?: "",
+                    email = loggedInEmail ?: u.email ?: "",
+                    isLoggedIn = loggedIn,
                     dateOfBirth = u.dateOfBirth,
                     notificationsEnabled = prefs.notificationsEnabled,
                     reminderLeadMinutes = prefs.reminderLeadMinutes,
@@ -117,6 +126,7 @@ class SettingsViewModel @Inject constructor(
             firestoreSyncService.clearCloudDataForCurrentUser()
             medicineRepository.deleteAllMedicines()
             doseLogRepository.deleteAllDoseLogs()
+            chatDao.deleteAllSessions()
             userDao.deleteUser()
             userDao.insertUser(UserEntity())
             appPreferences.reset()

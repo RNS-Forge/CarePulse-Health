@@ -52,8 +52,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.google.firebase.auth.FirebaseAuth
-import com.meditrack.app.BuildConfig
 import com.meditrack.app.presentation.components.CarePulseBackground
 import com.meditrack.app.presentation.components.CarePulseGlassCard
 import com.meditrack.app.presentation.components.CarePulsePageHeader
@@ -72,6 +70,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     onSignedOut: () -> Unit = {},
+    onNavigateToLogin: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -352,11 +351,52 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (BuildConfig.FEATURE_FIREBASE && FirebaseAuth.getInstance().currentUser != null) {
-                        CarePulsePrimaryButton(
-                            text = "Sign Out",
-                            onClick = { viewModel.signOut() }
+                    CarePulseGlassCard {
+                        Text(
+                            text = "ACCOUNT",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = accentTeal
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (uiState.isLoggedIn) {
+                            Text(
+                                text = uiState.email.ifBlank { "CarePulse Member" },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = titleCol
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "AI Prescription Scanner, weekly email reports, and out-of-stock email alerts are active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subCol
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CarePulsePrimaryButton(
+                                text = "Sign Out",
+                                onClick = { viewModel.signOut() }
+                            )
+                        } else {
+                            Text(
+                                text = "Guest Mode",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = titleCol
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Sign in to unlock AI Prescription Scanner, OTP-verified email alerts, and weekly adherence reports.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subCol
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CarePulsePrimaryButton(
+                                text = "Sign In / Create Account",
+                                onClick = onNavigateToLogin
+                            )
+                        }
                     }
 
                     val dangerBg = if (isDark) Color(0xFF3B1B22) else CarePulseRoseLight.copy(alpha = 0.75f)

@@ -1,6 +1,8 @@
 package com.meditrack.app.presentation.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -12,14 +14,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.meditrack.app.presentation.screens.addmedicine.AddMedicineScreen
 import com.meditrack.app.presentation.screens.ai.AiAssistantScreen
+import com.meditrack.app.presentation.screens.auth.AuthViewModel
 import com.meditrack.app.presentation.screens.auth.LoginScreen
 import com.meditrack.app.presentation.screens.auth.RegisterScreen
 import com.meditrack.app.presentation.screens.history.HistoryScreen
 import com.meditrack.app.presentation.screens.home.HomeScreen
 import com.meditrack.app.presentation.screens.report.ReportScreen
 import androidx.compose.ui.Modifier
+import com.meditrack.app.presentation.screens.scanner.ScanPrescriptionScreen
 import com.meditrack.app.presentation.screens.settings.SettingsScreen
 import com.meditrack.app.presentation.screens.splash.SplashScreen
+import kotlinx.coroutines.launch
 
 sealed class Screen(val route: String) {
     data object Splash : Screen("splash")
@@ -32,6 +37,7 @@ sealed class Screen(val route: String) {
     data object AddMedicine : Screen("add_medicine?medicineId={medicineId}") {
         fun createRoute(medicineId: Int = -1): String = "add_medicine?medicineId=$medicineId"
     }
+    data object ScanPrescription : Screen("scan_prescription")
     data object History : Screen("history")
     data object AiAssistant : Screen("ai_assistant")
     data object Report : Screen("report")
@@ -75,17 +81,22 @@ fun NavGraph(
         }
     ) {
         composable(Screen.Splash.route) {
+            val authViewModel: AuthViewModel = hiltViewModel()
+            val scope = rememberCoroutineScope()
             SplashScreen(
                 onSplashFinished = {
-                    val homeRoute = Screen.Home.createRoute(initialHighlightMedicineId ?: -1)
-                    val nextRoute = if (com.meditrack.app.BuildConfig.FEATURE_FIREBASE) {
-                        val hasUser = runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null }.getOrDefault(false)
-                        if (hasUser) homeRoute else Screen.Login.route
-                    } else {
-                        homeRoute
-                    }
-                    navController.navigate(nextRoute) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
+                    scope.launch {
+                        val homeRoute = Screen.Home.createRoute(initialHighlightMedicineId ?: -1)
+                        val hasSession = authViewModel.hasActiveSession()
+                        val hasNotificationDeepLink = (initialHighlightMedicineId ?: -1) > 0
+                        val nextRoute = if (hasSession || hasNotificationDeepLink) {
+                            homeRoute
+                        } else {
+                            Screen.Login.route
+                        }
+                        navController.navigate(nextRoute) {
+                            popUpTo(Screen.Splash.route) { inclusive = true }
+                        }
                     }
                 }
             )
@@ -95,6 +106,11 @@ fun NavGraph(
             LoginScreen(
                 onNavigateToRegister = { navController.navigate(Screen.Register.route) },
                 onLoginSuccess = {
+                    navController.navigate(Screen.Home.createRoute()) {
+                        popUpTo(Screen.Login.route) { inclusive = true }
+                    }
+                },
+                onContinueAsGuest = {
                     navController.navigate(Screen.Home.createRoute()) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
@@ -130,6 +146,12 @@ fun NavGraph(
                 },
                 onEditMedicine = { medicineId ->
                     navController.navigate(Screen.AddMedicine.createRoute(medicineId))
+                },
+                onScanPrescription = {
+                    navController.navigate(Screen.ScanPrescription.route)
+                },
+                onNavigateToLogin = {
+                    navController.navigate(Screen.Login.route)
                 }
             )
         }
@@ -144,7 +166,27 @@ fun NavGraph(
             )
         ) {
             AddMedicineScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onScanPrescription = {
+                    navController.navigate(Screen.ScanPrescription.route)
+                },
+                onNavigateToLogin = {
+                    navController.navigate(Screen.Login.route)
+                }
+            )
+        }
+
+        composable(Screen.ScanPrescription.route) {
+            ScanPrescriptionScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToLogin = {
+                    navController.navigate(Screen.Login.route)
+                },
+                onSavedComplete = {
+                    navController.navigate(Screen.Home.createRoute()) {
+                        popUpTo(Screen.Home.route) { inclusive = false }
+                    }
+                }
             )
         }
 
@@ -166,6 +208,9 @@ fun NavGraph(
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
+                },
+                onNavigateToLogin = {
+                    navController.navigate(Screen.Login.route)
                 }
             )
         }

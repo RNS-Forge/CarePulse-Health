@@ -8,6 +8,7 @@ import com.meditrack.app.di.ReceiverEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class NotificationActionReceiver : BroadcastReceiver() {
@@ -74,10 +75,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 if (status == "TAKEN") {
                     val medicine = medicineDao.getMedicineById(medicineId)
                     if (medicine != null) {
-                        val newStock = (medicine.remainingStock - 1).coerceAtLeast(0)
+                        val previousStock = medicine.remainingStock
+                        val newStock = (previousStock - 1).coerceAtLeast(0)
                         medicineDao.updateRemainingStock(medicineId, newStock)
                         if (newStock <= medicine.refillThreshold) {
                             NotificationHelper.showRefillAlert(context, medicine.name, newStock)
+                        }
+                        if (previousStock > 0 && newStock == 0) {
+                            val prefs = entryPoint.appPreferences().state.first()
+                            val email = prefs.loggedInEmail ?: entryPoint.userDao().getUserSync()?.email
+                            if (!email.isNullOrBlank()) {
+                                entryPoint.emailService().sendOutOfStockEmail(
+                                    toEmail = email,
+                                    medicineName = medicine.name,
+                                    dosage = medicine.dosage
+                                )
+                            }
                         }
                     }
                 }

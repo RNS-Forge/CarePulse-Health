@@ -3,6 +3,8 @@ package com.meditrack.app.di
 import android.content.Context
 import androidx.room.Room
 import com.meditrack.app.data.local.MediTrackDatabase
+import com.meditrack.app.data.local.dao.AuthAccountDao
+import com.meditrack.app.data.local.dao.ChatDao
 import com.meditrack.app.data.local.dao.DoseLogDao
 import com.meditrack.app.data.local.dao.MedicineDao
 import com.meditrack.app.data.local.dao.UserDao
@@ -25,7 +27,11 @@ object DatabaseModule {
             MediTrackDatabase::class.java,
             "meditrack_database"
         )
-            .addMigrations(MediTrackDatabase.MIGRATION_1_2)
+            .addMigrations(
+                MediTrackDatabase.MIGRATION_1_2,
+                MediTrackDatabase.MIGRATION_2_3,
+                MediTrackDatabase.MIGRATION_3_4
+            )
             .build()
     }
 
@@ -37,4 +43,10 @@ object DatabaseModule {
 
     @Provides
     fun provideUserDao(db: MediTrackDatabase): UserDao = db.userDao()
+
+    @Provides
+    fun provideAuthAccountDao(db: MediTrackDatabase): AuthAccountDao = db.authAccountDao()
+
+    @Provides
+    fun provideChatDao(db: MediTrackDatabase): ChatDao = db.chatDao()
 }

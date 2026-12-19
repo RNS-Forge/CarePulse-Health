@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,11 +63,15 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.meditrack.app.domain.model.DoseStatus
 import com.meditrack.app.domain.model.Medicine
+import com.meditrack.app.presentation.components.CarePulseGlassCard
 import com.meditrack.app.presentation.components.CompletedDoseRow
 import com.meditrack.app.presentation.components.PendingDoseCard
+import com.meditrack.app.presentation.components.RefillBuySheet
+import com.meditrack.app.presentation.theme.CarePulseAmber
 import com.meditrack.app.presentation.theme.CarePulseCoral
 import com.meditrack.app.presentation.theme.CarePulseCyan
 import com.meditrack.app.presentation.theme.CarePulseNavy
+import com.meditrack.app.presentation.theme.CarePulseRose
 import com.meditrack.app.presentation.theme.CarePulseTeal
 import com.meditrack.app.presentation.theme.CarePulseTealRich
 import com.meditrack.app.presentation.theme.DancingScriptFontFamily
@@ -83,10 +91,14 @@ fun HomeScreen(
     highlightMedicineId: Int? = null,
     onAddMedicine: () -> Unit,
     onEditMedicine: (Int) -> Unit,
+    onScanPrescription: () -> Unit = {},
+    onNavigateToLogin: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val buySheetState by viewModel.buySheetState.collectAsState()
     var medicineToDelete by remember { mutableStateOf<Medicine?>(null) }
+    var showScanLoginPrompt by remember { mutableStateOf(false) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
@@ -171,23 +183,60 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = "CarePulse",
-                            fontFamily = DancingScriptFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 30.sp,
-                            color = brandTeal
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Health",
-                            fontFamily = DancingScriptFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 22.sp,
-                            color = titleColor,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = "CarePulse",
+                                fontFamily = DancingScriptFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 30.sp,
+                                color = brandTeal
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Health",
+                                fontFamily = DancingScriptFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 22.sp,
+                                color = titleColor,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
+                        }
+
+                        val scanBg = if (isDark) CarePulseCyan.copy(alpha = 0.14f) else CarePulseTeal.copy(alpha = 0.10f)
+                        val scanBorder = if (isDark) CarePulseCyan.copy(alpha = 0.30f) else CarePulseTeal.copy(alpha = 0.25f)
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 38.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(scanBg)
+                                .border(1.dp, scanBorder, RoundedCornerShape(50))
+                                .clickable {
+                                    if (uiState.isLoggedIn) onScanPrescription()
+                                    else showScanLoginPrompt = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .semantics { contentDescription = "Scan prescription with AI" },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isLoggedIn) Icons.Filled.DocumentScanner else Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = brandTeal,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Scan Rx",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = brandTeal
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -259,7 +308,7 @@ fun HomeScreen(
                         }
                     }
 
-                    uiState.todaySchedule.isEmpty() -> {
+                    uiState.todaySchedule.isEmpty() && uiState.buyRecommendations.isEmpty() -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -315,6 +364,29 @@ fun HomeScreen(
                                         text = "Add Medicine",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        if (uiState.isLoggedIn) onScanPrescription()
+                                        else showScanLoginPrompt = true
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.isLoggedIn) Icons.Filled.DocumentScanner else Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = brandTeal,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (uiState.isLoggedIn) "Scan Prescription (AI)" else "Sign In to Scan Rx",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = brandTeal
                                     )
                                 }
                             }
@@ -400,11 +472,123 @@ fun HomeScreen(
                                     )
                                 }
                             }
+
+                            if (uiState.buyRecommendations.isNotEmpty()) {
+                                item(key = "header_buy_recommendations") {
+                                    Text(
+                                        text = "RECOMMENDED TO BUY",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp,
+                                        color = brandTeal,
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                                    )
+                                }
+
+                                items(
+                                    items = uiState.buyRecommendations,
+                                    key = { "buy_rec_${it.id}" }
+                                ) { med ->
+                                    val statusReason = when {
+                                        med.remainingStock == 0 -> "Out of stock — Reorder now"
+                                        med.remainingStock <= med.refillThreshold -> "Low stock (${med.remainingStock} left) — Refill soon"
+                                        else -> "Completed course/doses — Reorder via Quick Commerce"
+                                    }
+                                    val reasonColor = when {
+                                        med.remainingStock == 0 -> CarePulseRose
+                                        med.remainingStock <= med.refillThreshold -> CarePulseAmber
+                                        else -> brandTeal
+                                    }
+                                    CarePulseGlassCard {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = med.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = titleColor
+                                                )
+                                                Text(
+                                                    text = med.dosage,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = subColor
+                                                )
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = statusReason,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = reasonColor
+                                                )
+                                            }
+
+                                            Button(
+                                                onClick = { viewModel.openBuyRecommendations(med) },
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = CarePulseTeal,
+                                                    contentColor = Color.White
+                                                ),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .semantics { contentDescription = "Buy ${med.name}" }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.ShoppingCart,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Buy", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    buySheetState.medicine?.let { med ->
+        RefillBuySheet(
+            medicine = med,
+            selectedPlatform = buySheetState.selectedPlatform,
+            isLoading = buySheetState.isLoading,
+            searchResult = buySheetState.searchResult,
+            onSelectPlatform = viewModel::selectBuyPlatform,
+            onDismiss = viewModel::dismissBuySheet
+        )
+    }
+
+    if (showScanLoginPrompt) {
+        AlertDialog(
+            onDismissRequest = { showScanLoginPrompt = false },
+            title = { Text("Sign In Required", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("AI Prescription Scanner is unlocked after signing in so extracted medicines sync to your CarePulse Health account.")
+            },
+            shape = RoundedCornerShape(24.dp),
+            confirmButton = {
+                TextButton(onClick = {
+                    showScanLoginPrompt = false
+                    onNavigateToLogin()
+                }) {
+                    Text("Sign In", color = brandTeal, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showScanLoginPrompt = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     medicineToDelete?.let { medicine ->

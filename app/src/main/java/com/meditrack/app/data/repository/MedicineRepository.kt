@@ -26,6 +26,12 @@ class MedicineRepository @Inject constructor(
         }
     }
 
+    fun getActiveMedicinesForUser(email: String): Flow<List<Medicine>> {
+        return medicineDao.getActiveMedicinesForUser(email.trim().lowercase()).map { entities ->
+            entities.map { it.toDomain() }
+        }
+    }
+
     fun getAllMedicines(): Flow<List<Medicine>> {
         return medicineDao.getAllMedicines().map { entities ->
             entities.map { it.toDomain() }
@@ -112,7 +118,8 @@ class MedicineRepository @Inject constructor(
                 notes = notes,
                 color = color,
                 isActive = isActive,
-                createdAt = createdAt
+                createdAt = createdAt,
+                ownerEmail = ownerEmail
             )
         }
 
@@ -133,7 +140,8 @@ class MedicineRepository @Inject constructor(
                 notes = notes,
                 color = color,
                 isActive = isActive,
-                createdAt = createdAt
+                createdAt = createdAt,
+                ownerEmail = ownerEmail
             )
         }
     }

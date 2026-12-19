@@ -2,6 +2,9 @@ package com.meditrack.app.presentation.screens.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.meditrack.app.data.remote.QuickCommerceSearchResult
+import com.meditrack.app.data.remote.QuickCommerceService
+import com.meditrack.app.data.repository.AuthRepository
 import com.meditrack.app.data.repository.DoseLogRepository
 import com.meditrack.app.data.repository.MedicineRepository
 import com.meditrack.app.domain.model.DoseLog
@@ -29,10 +32,19 @@ data class HomeUiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val weekDates: List<LocalDate> = currentWeekDates(),
     val todaySchedule: List<TodayDoseItem> = emptyList(),
+    val buyRecommendations: List<Medicine> = emptyList(),
     val takenCount: Int = 0,
     val totalCount: Int = 0,
     val isFutureDate: Boolean = false,
+    val isLoggedIn: Boolean = false,
     val isLoading: Boolean = true
+)
+
+data class BuySheetUiState(
+    val medicine: Medicine? = null,
+    val selectedPlatform: String = "PharmEasy",
+    val isLoading: Boolean = false,
+    val searchResult: QuickCommerceSearchResult? = null
 )
 
 data class TodayDoseItem(
@@ -59,12 +71,17 @@ class HomeViewModel @Inject constructor(
     private val logDoseUseCase: LogDoseUseCase,
     private val deleteMedicineUseCase: DeleteMedicineUseCase,
     private val doseLogRepository: DoseLogRepository,
-    private val medicineRepository: MedicineRepository
+    private val medicineRepository: MedicineRepository,
+    private val authRepository: AuthRepository,
+    private val quickCommerceService: QuickCommerceService
 ) : ViewModel() {
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    private val _buySheetState = MutableStateFlow(BuySheetUiState())
+    val buySheetState: StateFlow<BuySheetUiState> = _buySheetState.asStateFlow()
 
     init {
         loadScheduleForSelectedDate()
@@ -86,9 +103,10 @@ class HomeViewModel @Inject constructor(
             combine(
                 getAllMedicinesUseCase(),
                 logsFlow,
-                _selectedDate
-            ) { medicines, logs, date ->
-                buildSchedule(medicines, logs, date)
+                _selectedDate,
+                authRepository.isLoggedInFlow
+            ) { medicines, logs, date, loggedIn ->
+                buildSchedule(medicines, logs, date, loggedIn)
             }.collect { state ->
                 _uiState.value = state
             }
@@ -98,7 +116,8 @@ class HomeViewModel @Inject constructor(
     private fun buildSchedule(
         medicines: List<Medicine>,
         dayLogs: List<DoseLog>,
-        date: LocalDate
+        date: LocalDate,
+        isLoggedIn: Boolean
     ): HomeUiState {
         val zone = ZoneId.systemDefault()
         val activeForDate = medicines.filter { med ->
@@ -143,15 +162,68 @@ class HomeViewModel @Inject constructor(
         val takenCount = allSlots.count { it.status == DoseStatus.TAKEN }
         val totalCount = allSlots.size
 
+        val endOfToday = LocalDate.now().atTime(23, 59, 59).atZone(zone).toInstant().toEpochMilli()
+        val completedTodayIds = items
+            .filter { it.slots.isNotEmpty() && it.slots.all { slot -> slot.status == DoseStatus.TAKEN } }
+            .map { it.medicine.id }
+            .toSet()
+
+        val recommendations = medicines.filter { med ->
+            med.remainingStock <= med.refillThreshold ||
+                (med.endDate != null && med.endDate <= endOfToday) ||
+                med.id in completedTodayIds
+        }.sortedWith(
+            compareBy<Medicine> { it.remainingStock }
+                .thenBy { it.endDate ?: Long.MAX_VALUE }
+        )
+
         return HomeUiState(
             selectedDate = date,
             weekDates = currentWeekDates(),
             todaySchedule = items,
+            buyRecommendations = recommendations,
             takenCount = takenCount,
             totalCount = totalCount,
             isFutureDate = date.isAfter(LocalDate.now()),
+            isLoggedIn = isLoggedIn,
             isLoading = false
         )
+    }
+
+    fun openBuyRecommendations(medicine: Medicine) {
+        val platform = _buySheetState.value.selectedPlatform
+        loadQuickCommerceResults(medicine, platform)
+    }
+
+    fun selectBuyPlatform(platform: String) {
+        val medicine = _buySheetState.value.medicine ?: return
+        loadQuickCommerceResults(medicine, platform)
+    }
+
+    fun dismissBuySheet() {
+        _buySheetState.value = BuySheetUiState()
+    }
+
+    private fun loadQuickCommerceResults(medicine: Medicine, platform: String) {
+        _buySheetState.value = BuySheetUiState(
+            medicine = medicine,
+            selectedPlatform = platform,
+            isLoading = true,
+            searchResult = null
+        )
+        viewModelScope.launch {
+            val result = quickCommerceService.searchMedicineToBuy(
+                medicineName = medicine.name,
+                dosage = medicine.dosage,
+                platform = platform
+            )
+            _buySheetState.value = BuySheetUiState(
+                medicine = medicine,
+                selectedPlatform = platform,
+                isLoading = false,
+                searchResult = result
+            )
+        }
     }
 
     fun markDose(logId: Int?, medicineId: Int, scheduledTimeMillis: Long, status: DoseStatus) {

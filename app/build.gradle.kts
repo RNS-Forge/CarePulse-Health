@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
 }
@@ -28,6 +29,9 @@ val keystoreProperties = Properties().apply {
 fun escapeBuildConfigString(value: String): String =
     value.replace("\\", "\\\\").replace("\"", "\\\"")
 
+fun secretField(key: String, default: String = ""): String =
+    "\"${escapeBuildConfigString(secretsProperties.getProperty(key, default))}\""
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -43,21 +47,15 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("boolean", "FEATURE_FIREBASE", firebaseEnabled.toString())
-        buildConfigField(
-            "String",
-            "GROQ_API_KEY",
-            "\"${escapeBuildConfigString(secretsProperties.getProperty("GROQ_API_KEY", ""))}\""
-        )
-        buildConfigField(
-            "String",
-            "SUPABASE_URL",
-            "\"${escapeBuildConfigString(secretsProperties.getProperty("SUPABASE_URL", ""))}\""
-        )
-        buildConfigField(
-            "String",
-            "SUPABASE_ANON_KEY",
-            "\"${escapeBuildConfigString(secretsProperties.getProperty("SUPABASE_ANON_KEY", ""))}\""
-        )
+        buildConfigField("String", "GROQ_API_KEY", secretField("GROQ_API_KEY"))
+        buildConfigField("String", "SUPABASE_URL", secretField("SUPABASE_URL"))
+        buildConfigField("String", "SUPABASE_ANON_KEY", secretField("SUPABASE_ANON_KEY"))
+        buildConfigField("String", "SMTP_HOST", secretField("SMTP_HOST", "smtp.gmail.com"))
+        buildConfigField("String", "SMTP_PORT", secretField("SMTP_PORT", "587"))
+        buildConfigField("String", "SMTP_USERNAME", secretField("SMTP_USERNAME"))
+        buildConfigField("String", "SMTP_PASSWORD", secretField("SMTP_PASSWORD"))
+        buildConfigField("String", "SMTP_FROM", secretField("SMTP_FROM"))
+        buildConfigField("String", "QUICK_COMMERCE_API_KEY", secretField("QUICK_COMMERCE_API_KEY"))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -107,7 +105,11 @@ android {
     }
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/NOTICE.md",
+                "META-INF/LICENSE.md"
+            )
         }
     }
 }
@@ -154,8 +156,12 @@ dependencies {
     implementation("com.patrykandpatrick.vico:compose-m3:1.13.1")
     implementation("com.patrykandpatrick.vico:core:1.13.1")
 
-    // WorkManager (backup scheduler)
+    // WorkManager (weekly report & background scheduler)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // SMTP Email (JavaMail for Android)
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
 
     // Firebase
     implementation(platform("com.google.firebase:firebase-bom:32.7.1"))

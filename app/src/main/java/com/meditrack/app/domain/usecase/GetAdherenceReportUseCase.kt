@@ -1,10 +1,12 @@
 package com.meditrack.app.domain.usecase
 
+import com.meditrack.app.data.preferences.AppPreferences
 import com.meditrack.app.data.repository.DoseLogRepository
+import com.meditrack.app.data.repository.MedicineRepository
 import com.meditrack.app.domain.model.DoseLog
 import com.meditrack.app.domain.model.DoseStatus
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -34,10 +36,26 @@ data class MedicineAdherence(
 }
 
 class GetAdherenceReportUseCase @Inject constructor(
-    private val doseLogRepository: DoseLogRepository
+    private val doseLogRepository: DoseLogRepository,
+    private val medicineRepository: MedicineRepository,
+    private val appPreferences: AppPreferences
 ) {
     operator fun invoke(startDate: Long, endDate: Long): Flow<AdherenceReport> {
-        return doseLogRepository.getDoseLogsBetween(startDate, endDate).map { logs ->
+        return combine(
+            doseLogRepository.getDoseLogsBetween(startDate, endDate),
+            medicineRepository.getAllMedicines(),
+            appPreferences.state
+        ) { rawLogs, medicines, prefs ->
+            val email = prefs.loggedInEmail?.trim()?.lowercase()
+            val logs = if (email.isNullOrBlank()) {
+                rawLogs
+            } else {
+                val allowedIds = medicines
+                    .filter { it.ownerEmail == null || it.ownerEmail.equals(email, ignoreCase = true) }
+                    .map { it.id }
+                    .toSet()
+                rawLogs.filter { it.medicineId in allowedIds }
+            }
             val completedLogs = logs.filter { it.status != DoseStatus.PENDING }
             val takenCount = completedLogs.count { it.status == DoseStatus.TAKEN }
             val missedCount = completedLogs.count { it.status == DoseStatus.MISSED }

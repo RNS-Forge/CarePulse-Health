@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -48,13 +52,16 @@ import com.meditrack.app.presentation.components.CarePulsePrimaryButton
 import com.meditrack.app.presentation.components.isCarePulseDark
 import com.meditrack.app.presentation.theme.CarePulseCyan
 import com.meditrack.app.presentation.theme.CarePulseNavy
+import com.meditrack.app.presentation.theme.CarePulseRose
 import com.meditrack.app.presentation.theme.CarePulseTeal
 import com.meditrack.app.presentation.theme.DancingScriptFontFamily
+import com.meditrack.app.presentation.theme.MediTrackTheme
 
 @Composable
 fun LoginScreen(
     onNavigateToRegister: () -> Unit,
     onLoginSuccess: () -> Unit,
+    onContinueAsGuest: () -> Unit = onLoginSuccess,
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -67,6 +74,7 @@ fun LoginScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is AuthEvent.Success -> onLoginSuccess()
+                is AuthEvent.Info -> snackbarHostState.showSnackbar(event.message)
                 is AuthEvent.Error -> snackbarHostState.showSnackbar(event.message)
             }
         }
@@ -98,7 +106,7 @@ fun LoginScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -117,7 +125,7 @@ fun LoginScreen(
                     color = titleCol
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 CarePulseGlassCard {
                     Column(modifier = Modifier.padding(6.dp)) {
@@ -129,17 +137,18 @@ fun LoginScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Sign in to sync your CarePulse Health schedules securely across devices.",
+                            text = "Sign in to unlock AI Prescription Scanner, weekly email reports, and cloud sync.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = subCol
                         )
 
-                        Spacer(modifier = Modifier.height(22.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
 
                         OutlinedTextField(
                             value = uiState.email,
                             onValueChange = viewModel::onEmailChanged,
                             label = { Text("Email") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = "Email input" },
@@ -161,11 +170,32 @@ fun LoginScreen(
                             colors = fieldColors
                         )
 
-                        Spacer(modifier = Modifier.height(22.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = viewModel::openForgotPassword) {
+                                Text(
+                                    text = "Forgot Password?",
+                                    color = accentTeal,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (!uiState.errorMessage.isNullOrBlank()) {
+                            Text(
+                                text = uiState.errorMessage!!,
+                                color = CarePulseRose,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
 
                         CarePulsePrimaryButton(
                             text = "Sign In",
-                            onClick = { viewModel.signIn() },
+                            onClick = viewModel::signIn,
                             isLoading = uiState.isLoading
                         )
 
@@ -195,7 +225,7 @@ fun LoginScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         TextButton(
                             onClick = onNavigateToRegister,
                             modifier = Modifier.fillMaxWidth()
@@ -206,15 +236,119 @@ fun LoginScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+
+                        TextButton(
+                            onClick = onContinueAsGuest,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Continue without signing in",
+                                color = subCol,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (uiState.showForgotPassword) {
+        AlertDialog(
+            onDismissRequest = viewModel::closeForgotPassword,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = if (uiState.isResetOtpSent) "Verify OTP & Reset" else "Forgot Password",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = uiState.resetEmail,
+                        onValueChange = viewModel::onResetEmailChanged,
+                        label = { Text("Account Email") },
+                        enabled = !uiState.isResetOtpSent,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (uiState.isResetOtpSent) {
+                        OutlinedTextField(
+                            value = uiState.resetOtp,
+                            onValueChange = viewModel::onResetOtpChanged,
+                            label = { Text("6-Digit OTP") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = uiState.newPassword,
+                            onValueChange = viewModel::onNewPasswordChanged,
+                            label = { Text("New Password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = uiState.confirmNewPassword,
+                            onValueChange = viewModel::onConfirmNewPasswordChanged,
+                            label = { Text("Confirm New Password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (!uiState.errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = uiState.errorMessage!!,
+                            color = CarePulseRose,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !uiState.isLoading,
+                    onClick = {
+                        if (uiState.isResetOtpSent) {
+                            viewModel.confirmResetPassword()
+                        } else {
+                            viewModel.sendForgotPasswordOtp()
+                        }
+                    }
+                ) {
+                    Text(
+                        text = when {
+                            uiState.isLoading -> "Please wait..."
+                            uiState.isResetOtpSent -> "Reset Password"
+                            else -> "Send OTP"
+                        },
+                        color = accentTeal,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::closeForgotPassword) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun LoginPreview() {
-    LoginScreen(onNavigateToRegister = {}, onLoginSuccess = {})
+    MediTrackTheme {
+        LoginScreen(onNavigateToRegister = {}, onLoginSuccess = {})
+    }
 }

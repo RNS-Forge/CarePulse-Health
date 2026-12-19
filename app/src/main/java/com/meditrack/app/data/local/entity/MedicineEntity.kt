@@ -25,5 +25,6 @@ data class MedicineEntity(
     val notes: String? = null,
     val color: Int, // ARGB color for UI card
     val isActive: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val ownerEmail: String? = null
 )

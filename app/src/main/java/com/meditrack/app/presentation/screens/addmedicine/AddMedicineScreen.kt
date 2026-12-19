@@ -25,15 +25,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -112,6 +116,8 @@ private fun frequencyShortLabel(freq: Frequency): String = when (freq) {
 @Composable
 fun AddMedicineScreen(
     onNavigateBack: () -> Unit,
+    onScanPrescription: () -> Unit = {},
+    onNavigateToLogin: () -> Unit = {},
     viewModel: AddMedicineViewModel = hiltViewModel()
 ) {
     val formState by viewModel.formState.collectAsState()
@@ -164,6 +170,60 @@ fun AddMedicineScreen(
                         .padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (!formState.isEditing) {
+                        CarePulseGlassCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (formState.isLoggedIn) Icons.Filled.AutoAwesome else Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = accentTeal
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "AI Prescription Scanner",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = titleCol
+                                    )
+                                    Text(
+                                        text = if (formState.isLoggedIn) {
+                                            "Auto-fill medicines, dosages & schedule from an Rx photo"
+                                        } else {
+                                            "Sign in to unlock AI prescription OCR auto-entry"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = subCol
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (formState.isLoggedIn) onScanPrescription()
+                                        else onNavigateToLogin()
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (formState.isLoggedIn) Icons.Filled.DocumentScanner else Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = accentTeal,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (formState.isLoggedIn) "Scan Rx" else "Sign In",
+                                        color = accentTeal,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Card 1: Medicine Details
                     CarePulseGlassCard {
                         Text(
