@@ -15,7 +15,8 @@ data class Medicine(
     val color: Int,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
-    val ownerEmail: String? = null
+    val ownerEmail: String? = null,
+    val alarmTone: String = "carepulse_chime"
 )
 
 enum class Frequency(val displayName: String, val timesPerDay: Int) {

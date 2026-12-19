@@ -40,6 +40,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
 import com.meditrack.app.BuildConfig
+import com.meditrack.app.alarm.AlarmTonePlayer
 import com.meditrack.app.data.preferences.AppPreferences
 import com.meditrack.app.data.sync.FirestoreSyncService
 import com.meditrack.app.presentation.components.BottomNavBar
@@ -93,6 +94,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AlarmTonePlayer.stop()
     }
 
     private fun requestNotificationPermissionIfNeeded() {

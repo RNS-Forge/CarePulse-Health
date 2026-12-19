@@ -3,6 +3,7 @@ package com.meditrack.app.data.repository
 import android.util.Log
 import com.meditrack.app.data.local.dao.DoseLogDao
 import com.meditrack.app.data.local.entity.DoseLogEntity
+import com.meditrack.app.data.remote.SupabaseSyncRepository
 import com.meditrack.app.data.sync.FirestoreSyncService
 import com.meditrack.app.domain.model.DoseLog
 import com.meditrack.app.domain.model.DoseStatus
@@ -16,7 +17,8 @@ import javax.inject.Singleton
 @Singleton
 class DoseLogRepository @Inject constructor(
     private val doseLogDao: DoseLogDao,
-    private val syncService: FirestoreSyncService
+    private val syncService: FirestoreSyncService,
+    private val supabaseSyncRepository: SupabaseSyncRepository
 ) {
 
     fun getAllDoseLogs(): Flow<List<DoseLog>> {
@@ -66,7 +68,9 @@ class DoseLogRepository @Inject constructor(
             val entity = doseLog.toEntity()
             val id = doseLogDao.insertDoseLog(entity)
             Log.d("DoseLogRepository", "Inserted dose log locally: id=$id, medicineId=${entity.medicineId}")
-            syncService.syncDoseLogToCloud(entity.copy(id = id.toInt()))
+            val syncedEntity = entity.copy(id = id.toInt())
+            syncService.syncDoseLogToCloud(syncedEntity)
+            if (id > 0L) supabaseSyncRepository.syncDoseLog(syncedEntity)
             id
         }
     }
@@ -75,7 +79,10 @@ class DoseLogRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             doseLogDao.updateDoseStatus(id, status.name, loggedTimeMillis)
             // Sync updated log to cloud
-            doseLogDao.getDoseLogById(id)?.let { syncService.syncDoseLogToCloud(it) }
+            doseLogDao.getDoseLogById(id)?.let { updated ->
+                syncService.syncDoseLogToCloud(updated)
+                supabaseSyncRepository.syncDoseLog(updated)
+            }
         }
     }
 

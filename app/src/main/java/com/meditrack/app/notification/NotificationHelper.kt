@@ -16,6 +16,7 @@ import java.util.Locale
 object NotificationHelper {
 
     const val CHANNEL_ID_REMINDERS = "meditrack_reminders"
+    const val CHANNEL_ID_REMINDERS_CUSTOM = "carepulse_reminders_custom"
     const val CHANNEL_ID_REFILLS = "meditrack_refills"
 
     fun createNotificationChannels(context: Context) {
@@ -32,6 +33,17 @@ object NotificationHelper {
             setShowBadge(true)
         }
 
+        val customRemindersChannel = NotificationChannel(
+            CHANNEL_ID_REMINDERS_CUSTOM,
+            context.getString(R.string.channel_reminders_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_reminders_desc)
+            setSound(null, null)
+            enableVibration(true)
+            setShowBadge(true)
+        }
+
         val refillsChannel = NotificationChannel(
             CHANNEL_ID_REFILLS,
             context.getString(R.string.channel_refills_name),
@@ -43,6 +55,7 @@ object NotificationHelper {
         }
 
         notificationManager.createNotificationChannel(remindersChannel)
+        notificationManager.createNotificationChannel(customRemindersChannel)
         notificationManager.createNotificationChannel(refillsChannel)
     }
 
@@ -99,7 +112,7 @@ object NotificationHelper {
         val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
         val timeStr = timeFormat.format(Date(scheduledTimeMillis))
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID_REMINDERS)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_REMINDERS_CUSTOM)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(context.getString(R.string.notification_dose_title, medicineName))
             .setContentText(context.getString(R.string.notification_dose_text, dosage, timeStr))

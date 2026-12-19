@@ -26,5 +26,6 @@ data class MedicineEntity(
     val color: Int, // ARGB color for UI card
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
-    val ownerEmail: String? = null
+    val ownerEmail: String? = null,
+    val alarmTone: String = "carepulse_chime"
 )

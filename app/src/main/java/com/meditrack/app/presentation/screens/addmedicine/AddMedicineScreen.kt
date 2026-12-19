@@ -31,12 +31,17 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,7 +53,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,13 +75,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.meditrack.app.alarm.AlarmToneCatalog
+import com.meditrack.app.alarm.AlarmTonePlayer
 import com.meditrack.app.domain.model.Frequency
 import com.meditrack.app.presentation.components.CarePulseBackground
 import com.meditrack.app.presentation.components.CarePulseGlassCard
 import com.meditrack.app.presentation.components.CarePulsePageHeader
 import com.meditrack.app.presentation.components.CarePulsePrimaryButton
 import com.meditrack.app.presentation.components.isCarePulseDark
+import com.meditrack.app.presentation.theme.CarePulseAmber
 import com.meditrack.app.presentation.theme.CarePulseCyan
+import com.meditrack.app.presentation.theme.CarePulseEmerald
 import com.meditrack.app.presentation.theme.CarePulseNavy
 import com.meditrack.app.presentation.theme.CarePulseTeal
 import java.text.SimpleDateFormat
@@ -127,6 +138,14 @@ fun AddMedicineScreen(
 
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
+    var showTonePickerSheet by remember { mutableStateOf(false) }
+    var previewingToneId by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            AlarmTonePlayer.stop()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.saveResult.collect { result ->
@@ -475,6 +494,82 @@ fun AddMedicineScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        val selectedTone = remember(formState.alarmTone) {
+                            AlarmToneCatalog.findById(formState.alarmTone)
+                        }
+                        val toneBg = if (isDark) CarePulseCyan.copy(alpha = 0.12f) else Color(0xFFEAF4F4)
+                        val toneBorder = if (isDark) CarePulseCyan.copy(alpha = 0.28f) else CarePulseTeal.copy(alpha = 0.24f)
+
+                        Text(
+                            text = "Alarm Tone",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = subCol
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 54.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(toneBg)
+                                .border(1.dp, toneBorder, RoundedCornerShape(16.dp))
+                                .clickable { showTonePickerSheet = true }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .semantics { contentDescription = "Choose alarm tone" },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MusicNote,
+                                contentDescription = null,
+                                tint = accentTeal,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedTone.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleCol
+                                )
+                                Text(
+                                    text = "${selectedTone.category} • ${selectedTone.subtitle}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = subCol,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (previewingToneId == selectedTone.id) {
+                                        AlarmTonePlayer.stop()
+                                        previewingToneId = null
+                                    } else {
+                                        previewingToneId = selectedTone.id
+                                        AlarmTonePlayer.playPreview(context, selectedTone.id) {
+                                            previewingToneId = null
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .semantics { contentDescription = "Preview selected alarm tone" }
+                            ) {
+                                Icon(
+                                    imageVector = if (previewingToneId == selectedTone.id) {
+                                        Icons.Filled.Stop
+                                    } else {
+                                        Icons.Filled.VolumeUp
+                                    },
+                                    contentDescription = "Preview tone",
+                                    tint = accentTeal
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
                         Box {
                             OutlinedTextField(
                                 value = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
@@ -649,6 +744,133 @@ fun AddMedicineScreen(
             }
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTonePickerSheet) {
+        val toneSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                AlarmTonePlayer.stop()
+                previewingToneId = null
+                showTonePickerSheet = false
+            },
+            sheetState = toneSheetState,
+            containerColor = if (isDark) Color(0xFF0A2338) else Color(0xFFF8F9FA)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Choose Alarm Tone",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = titleCol
+                )
+                Text(
+                    text = "Tap any of the 10 curated CarePulse tones to assign it, or press play to preview.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subCol
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                AlarmToneCatalog.tones.forEach { tone ->
+                    val isSelected = formState.alarmTone == tone.id
+                    val isPlaying = previewingToneId == tone.id
+                    val rowBg = if (isSelected) {
+                        accentTeal.copy(alpha = if (isDark) 0.18f else 0.12f)
+                    } else if (isDark) {
+                        Color(0xFF132F4C)
+                    } else {
+                        Color.White
+                    }
+                    val rowBorder = if (isSelected) {
+                        accentTeal
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    }
+                    val badgeCol = when (tone.category) {
+                        "Gentle" -> CarePulseEmerald
+                        "Priority" -> CarePulseAmber
+                        else -> accentTeal
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(rowBg)
+                            .border(1.dp, rowBorder, RoundedCornerShape(16.dp))
+                            .clickable {
+                                viewModel.onAlarmToneSelected(tone.id)
+                                AlarmTonePlayer.stop()
+                                previewingToneId = null
+                                showTonePickerSheet = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .semantics { contentDescription = "Select ${tone.name} alarm tone" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Default.Check else Icons.Filled.MusicNote,
+                            contentDescription = null,
+                            tint = if (isSelected) accentTeal else subCol,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = tone.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleCol
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = tone.category,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeCol
+                                )
+                            }
+                            Text(
+                                text = tone.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subCol
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (isPlaying) {
+                                    AlarmTonePlayer.stop()
+                                    previewingToneId = null
+                                } else {
+                                    previewingToneId = tone.id
+                                    AlarmTonePlayer.playPreview(context, tone.id) {
+                                        previewingToneId = null
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = "Preview ${tone.name}" }
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Stop preview" else "Play preview",
+                                tint = accentTeal
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

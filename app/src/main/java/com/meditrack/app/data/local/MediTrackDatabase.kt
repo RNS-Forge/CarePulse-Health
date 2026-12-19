@@ -25,7 +25,7 @@ import com.meditrack.app.data.local.entity.UserEntity
         ChatSessionEntity::class,
         ChatMessageEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class MediTrackDatabase : RoomDatabase() {
@@ -90,6 +90,12 @@ abstract class MediTrackDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_chat_messages_sessionId ON chat_messages(sessionId)")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE medicines ADD COLUMN alarmTone TEXT NOT NULL DEFAULT 'carepulse_chime'")
             }
         }
     }

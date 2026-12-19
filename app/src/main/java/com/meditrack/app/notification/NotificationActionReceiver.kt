@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.meditrack.app.alarm.AlarmScheduler
+import com.meditrack.app.alarm.AlarmTonePlayer
 import com.meditrack.app.di.ReceiverEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
             return
         }
 
+        AlarmTonePlayer.stop()
+
         val status = when (action) {
             ACTION_TAKEN -> "TAKEN"
             ACTION_MISSED -> "MISSED"
@@ -43,6 +46,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 )
                 val doseLogDao = entryPoint.doseLogDao()
                 val medicineDao = entryPoint.medicineDao()
+                val supabaseSync = entryPoint.supabaseSyncRepository()
 
                 val now = System.currentTimeMillis()
 
@@ -66,10 +70,15 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         if (doseLog != null) {
                             doseLogDao.updateDoseStatus(id = doseLog.id, status = status, loggedTime = now)
                         }
+                    } else {
+                        doseLog = newLog.copy(id = insertedId.toInt())
                     }
                 } else {
                     doseLogDao.updateDoseStatus(id = doseLog.id, status = status, loggedTime = now)
+                    doseLog = doseLog.copy(status = status, loggedTime = now)
                 }
+
+                doseLog?.let { supabaseSync.syncDoseLog(it) }
 
                 // Decrement stock and show refill alert on TAKEN
                 if (status == "TAKEN") {
@@ -78,6 +87,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         val previousStock = medicine.remainingStock
                         val newStock = (previousStock - 1).coerceAtLeast(0)
                         medicineDao.updateRemainingStock(medicineId, newStock)
+                        supabaseSync.syncMedicine(medicine.copy(remainingStock = newStock))
                         if (newStock <= medicine.refillThreshold) {
                             NotificationHelper.showRefillAlert(context, medicine.name, newStock)
                         }

@@ -30,7 +30,8 @@ object DatabaseModule {
             .addMigrations(
                 MediTrackDatabase.MIGRATION_1_2,
                 MediTrackDatabase.MIGRATION_2_3,
-                MediTrackDatabase.MIGRATION_3_4
+                MediTrackDatabase.MIGRATION_3_4,
+                MediTrackDatabase.MIGRATION_4_5
             )
             .build()
     }

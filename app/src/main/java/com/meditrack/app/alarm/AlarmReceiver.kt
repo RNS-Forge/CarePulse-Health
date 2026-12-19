@@ -20,13 +20,16 @@ class AlarmReceiver : BroadcastReceiver() {
         val medicineName = intent.getStringExtra(AlarmScheduler.EXTRA_MEDICINE_NAME)
         val dosage = intent.getStringExtra(AlarmScheduler.EXTRA_DOSAGE) ?: ""
         val scheduledTime = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_TIME, 0L)
+        val alarmTone = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_TONE)
+            ?: AlarmToneCatalog.DEFAULT_TONE_ID
 
         if (medicineId == -1 || scheduledTime == 0L || medicineName.isNullOrBlank()) {
             pendingResult.finish()
             return
         }
 
-        // Show notification
+        // Play the medicine's selected CarePulse alarm tone & show high-priority reminder
+        AlarmTonePlayer.playAlarm(context.applicationContext, alarmTone)
         NotificationHelper.showDoseReminder(
             context = context,
             medicineId = medicineId,
@@ -65,7 +68,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     medicineName = medicineName,
                     dosage = dosage,
                     triggerAtMillis = nextDayTime,
-                    slotIndex = slotIndex
+                    slotIndex = slotIndex,
+                    alarmTone = alarmTone
                 )
             } catch (e: Exception) {
                 e.printStackTrace()

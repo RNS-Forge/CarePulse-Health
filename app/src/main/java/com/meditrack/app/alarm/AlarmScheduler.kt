@@ -26,7 +26,8 @@ class AlarmScheduler @Inject constructor(
         medicineName: String,
         dosage: String,
         triggerAtMillis: Long,
-        slotIndex: Int
+        slotIndex: Int,
+        alarmTone: String = AlarmToneCatalog.DEFAULT_TONE_ID
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (!alarmManager.canScheduleExactAlarms()) {
@@ -35,7 +36,7 @@ class AlarmScheduler @Inject constructor(
             }
         }
 
-        Log.d(TAG, "Scheduling dose alarm: medicine=$medicineName, id=$medicineId, slot=$slotIndex, trigger=${java.util.Date(triggerAtMillis)}")
+        Log.d(TAG, "Scheduling dose alarm: medicine=$medicineName, id=$medicineId, slot=$slotIndex, tone=$alarmTone, trigger=${java.util.Date(triggerAtMillis)}")
 
         val requestCode = generateRequestCode(medicineId, triggerAtMillis, slotIndex)
         val intent = Intent(context, AlarmReceiver::class.java).apply {
@@ -44,6 +45,7 @@ class AlarmScheduler @Inject constructor(
             putExtra(EXTRA_DOSAGE, dosage)
             putExtra(EXTRA_SCHEDULED_TIME, triggerAtMillis)
             putExtra(EXTRA_SLOT_INDEX, slotIndex)
+            putExtra(EXTRA_ALARM_TONE, alarmTone)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -153,7 +155,8 @@ class AlarmScheduler @Inject constructor(
                             medicineName = medicine.name,
                             dosage = medicine.dosage,
                             triggerAtMillis = triggerTime,
-                            slotIndex = slotIndex
+                            slotIndex = slotIndex,
+                            alarmTone = medicine.alarmTone
                         )
                     }
                 } catch (e: Exception) {
@@ -201,6 +204,7 @@ class AlarmScheduler @Inject constructor(
         const val EXTRA_DOSAGE = "extra_dosage"
         const val EXTRA_SCHEDULED_TIME = "extra_scheduled_time"
         const val EXTRA_SLOT_INDEX = "extra_slot_index"
+        const val EXTRA_ALARM_TONE = "extra_alarm_tone"
         const val MAX_SLOTS = 10
         const val MISSED_CHECK_DELAY_MILLIS = 60 * 60 * 1000L // 60 minutes
         const val SCHEDULE_HORIZON_DAYS = 14

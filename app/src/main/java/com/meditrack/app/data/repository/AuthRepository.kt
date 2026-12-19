@@ -14,6 +14,7 @@ import com.meditrack.app.data.local.entity.AuthAccountEntity
 import com.meditrack.app.data.local.entity.UserEntity
 import com.meditrack.app.data.preferences.AppPreferences
 import com.meditrack.app.data.remote.EmailService
+import com.meditrack.app.data.remote.SupabaseSyncRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -46,7 +47,8 @@ class AuthRepository @Inject constructor(
     private val authAccountDao: AuthAccountDao,
     private val userDao: UserDao,
     private val appPreferences: AppPreferences,
-    private val emailService: EmailService
+    private val emailService: EmailService,
+    private val supabaseSyncRepository: SupabaseSyncRepository
 ) {
     val isFeatureEnabled: Boolean = BuildConfig.FEATURE_FIREBASE
 
@@ -84,6 +86,7 @@ class AuthRepository @Inject constructor(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         val existing = authAccountDao.getAccountByEmail(cleanEmail)
+            ?: supabaseSyncRepository.fetchAccount(cleanEmail)
         if (existing != null && existing.isVerified) {
             return@withContext Result.failure(IllegalStateException("An account with this email already exists"))
         }
@@ -134,6 +137,7 @@ class AuthRepository @Inject constructor(
             isVerified = true
         )
         authAccountDao.insertAccount(account)
+        supabaseSyncRepository.upsertAccount(account)
 
         if (isFeatureEnabled) {
             runCatching {
@@ -142,6 +146,8 @@ class AuthRepository @Inject constructor(
         }
 
         activateUserSession(cleanEmail, pending.displayName)
+        supabaseSyncRepository.upsertProfile(cleanEmail, pending.displayName, userDao.getUserSync()?.dateOfBirth)
+        supabaseSyncRepository.pushAllForUser(cleanEmail)
         pendingSignUp = null
         Result.success(Unit)
     }
@@ -149,6 +155,9 @@ class AuthRepository @Inject constructor(
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         val localAccount = authAccountDao.getAccountByEmail(cleanEmail)
+            ?: supabaseSyncRepository.fetchAccount(cleanEmail)?.also { remoteAcc ->
+                authAccountDao.insertAccount(remoteAcc)
+            }
         if (localAccount != null) {
             if (!localAccount.isVerified) {
                 return@withContext Result.failure(IllegalStateException("Email is not verified yet"))
@@ -157,6 +166,8 @@ class AuthRepository @Inject constructor(
                 return@withContext Result.failure(IllegalArgumentException("Invalid email or password"))
             }
             activateUserSession(cleanEmail, localAccount.displayName)
+            supabaseSyncRepository.pullAllForUser(cleanEmail)
+            supabaseSyncRepository.pushAllForUser(cleanEmail)
             if (isFeatureEnabled) {
                 runCatching { firebaseAuth?.signInWithEmailAndPassword(cleanEmail, password)?.await() }
             }
@@ -176,6 +187,9 @@ class AuthRepository @Inject constructor(
     suspend fun sendPasswordResetOtp(email: String): Result<Unit> = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         val account = authAccountDao.getAccountByEmail(cleanEmail)
+            ?: supabaseSyncRepository.fetchAccount(cleanEmail)?.also { remoteAcc ->
+                authAccountDao.insertAccount(remoteAcc)
+            }
         if (account == null) {
             if (isFeatureEnabled && firebaseAuth != null) {
                 return@withContext runCatching {
@@ -220,7 +234,12 @@ class AuthRepository @Inject constructor(
             return@withContext Result.failure(IllegalArgumentException("Invalid reset OTP"))
         }
 
-        authAccountDao.updatePasswordHash(cleanEmail, hashPassword(cleanEmail, newPassword))
+        val newHash = hashPassword(cleanEmail, newPassword)
+        authAccountDao.updatePasswordHash(cleanEmail, newHash)
+        val updatedAccount = authAccountDao.getAccountByEmail(cleanEmail)
+        if (updatedAccount != null) {
+            supabaseSyncRepository.upsertAccount(updatedAccount)
+        }
         pendingReset = null
         Result.success(Unit)
     }

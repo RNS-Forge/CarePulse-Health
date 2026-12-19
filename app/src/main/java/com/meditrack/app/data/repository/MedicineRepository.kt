@@ -3,6 +3,7 @@ package com.meditrack.app.data.repository
 import android.util.Log
 import com.meditrack.app.data.local.dao.MedicineDao
 import com.meditrack.app.data.local.entity.MedicineEntity
+import com.meditrack.app.data.remote.SupabaseSyncRepository
 import com.meditrack.app.data.sync.FirestoreSyncService
 import com.meditrack.app.domain.model.Frequency
 import com.meditrack.app.domain.model.Medicine
@@ -17,7 +18,8 @@ import javax.inject.Singleton
 @Singleton
 class MedicineRepository @Inject constructor(
     private val medicineDao: MedicineDao,
-    private val syncService: FirestoreSyncService
+    private val syncService: FirestoreSyncService,
+    private val supabaseSyncRepository: SupabaseSyncRepository
 ) {
 
     fun getAllActiveMedicines(): Flow<List<Medicine>> {
@@ -62,6 +64,7 @@ class MedicineRepository @Inject constructor(
             val entityWithId = entity.copy(id = id.toInt())
             Log.d("MedicineRepository", "Attempting cloud sync for medicine: id=$id")
             syncService.syncMedicineToCloud(entityWithId)
+            supabaseSyncRepository.syncMedicine(entityWithId)
             Log.d("MedicineRepository", "Cloud sync completed for medicine: id=$id")
             id
         }
@@ -73,6 +76,7 @@ class MedicineRepository @Inject constructor(
             medicineDao.updateMedicine(entity)
             Log.d("MedicineRepository", "Updated medicine locally: id=${entity.id}, name=${entity.name}")
             syncService.syncMedicineToCloud(entity)
+            supabaseSyncRepository.syncMedicine(entity)
         }
     }
 
@@ -80,12 +84,14 @@ class MedicineRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             medicineDao.softDeleteMedicine(id)
             syncService.deleteMedicineFromCloud(id)
+            medicineDao.getMedicineById(id)?.let { supabaseSyncRepository.syncMedicine(it) }
         }
     }
 
     suspend fun updateRemainingStock(id: Int, stock: Int) {
         withContext(Dispatchers.IO) {
             medicineDao.updateRemainingStock(id, stock)
+            medicineDao.getMedicineById(id)?.let { supabaseSyncRepository.syncMedicine(it) }
         }
     }
 
@@ -119,7 +125,8 @@ class MedicineRepository @Inject constructor(
                 color = color,
                 isActive = isActive,
                 createdAt = createdAt,
-                ownerEmail = ownerEmail
+                ownerEmail = ownerEmail,
+                alarmTone = alarmTone
             )
         }
 
@@ -141,7 +148,8 @@ class MedicineRepository @Inject constructor(
                 color = color,
                 isActive = isActive,
                 createdAt = createdAt,
-                ownerEmail = ownerEmail
+                ownerEmail = ownerEmail,
+                alarmTone = alarmTone
             )
         }
     }

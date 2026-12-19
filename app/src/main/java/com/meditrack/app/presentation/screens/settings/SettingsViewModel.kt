@@ -6,6 +6,7 @@ import com.meditrack.app.data.local.dao.ChatDao
 import com.meditrack.app.data.local.dao.UserDao
 import com.meditrack.app.data.local.entity.UserEntity
 import com.meditrack.app.data.preferences.AppPreferences
+import com.meditrack.app.data.remote.SupabaseSyncRepository
 import com.meditrack.app.data.repository.AuthRepository
 import com.meditrack.app.data.repository.DoseLogRepository
 import com.meditrack.app.data.repository.MedicineRepository
@@ -41,7 +42,8 @@ class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val medicineRepository: MedicineRepository,
     private val doseLogRepository: DoseLogRepository,
-    private val firestoreSyncService: FirestoreSyncService
+    private val firestoreSyncService: FirestoreSyncService,
+    private val supabaseSyncRepository: SupabaseSyncRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -118,6 +120,10 @@ class SettingsViewModel @Inject constructor(
                 dateOfBirth = state.dateOfBirth
             )
             userDao.insertUser(user)
+            val syncEmail = authRepository.currentEmailSync()
+            if (!syncEmail.isNullOrBlank()) {
+                supabaseSyncRepository.upsertProfile(syncEmail, state.displayName, state.dateOfBirth)
+            }
         }
     }
 
@@ -136,8 +142,10 @@ class SettingsViewModel @Inject constructor(
 
     fun signOut() {
         viewModelScope.launch {
-            firestoreSyncService.stopRealtimeSync()
-            firestoreSyncService.clearLocalSyncData()
+            if (authRepository.isFeatureEnabled) {
+                firestoreSyncService.stopRealtimeSync()
+                firestoreSyncService.clearLocalSyncData()
+            }
             authRepository.signOut()
             _events.emit(SettingsEvent.SignedOut)
         }

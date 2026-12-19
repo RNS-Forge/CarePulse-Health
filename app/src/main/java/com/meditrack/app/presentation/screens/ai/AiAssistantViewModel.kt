@@ -10,6 +10,7 @@ import com.meditrack.app.data.remote.AiIntentAction
 import com.meditrack.app.data.remote.GroqAiService
 import com.meditrack.app.data.remote.MedicalRagService
 import com.meditrack.app.data.remote.MedicalSourceLink
+import com.meditrack.app.data.remote.SupabaseSyncRepository
 import com.meditrack.app.data.repository.AuthRepository
 import com.meditrack.app.domain.model.DoseLog
 import com.meditrack.app.domain.model.DoseStatus
@@ -54,7 +55,8 @@ class AiAssistantViewModel @Inject constructor(
     private val userDao: UserDao,
     private val chatDao: ChatDao,
     private val medicalRagService: MedicalRagService,
-    private val groqService: GroqAiService
+    private val groqService: GroqAiService,
+    private val supabaseSyncRepository: SupabaseSyncRepository
 ) : ViewModel() {
 
     private val jsonParser = Json { ignoreUnknownKeys = true }
@@ -153,6 +155,7 @@ class AiAssistantViewModel @Inject constructor(
     fun deleteSession(sessionId: Long) {
         viewModelScope.launch {
             chatDao.deleteSession(sessionId)
+            supabaseSyncRepository.deleteChatSessionRemote(sessionId)
             if (_activeSessionId.value == sessionId) {
                 _activeSessionId.value = null
             }
@@ -168,21 +171,24 @@ class AiAssistantViewModel @Inject constructor(
             try {
                 val sessionId = ensureActiveSession(trimmed)
                 val now = System.currentTimeMillis()
-                chatDao.insertMessage(
-                    ChatMessageEntity(
-                        sessionId = sessionId,
-                        text = trimmed,
-                        isUser = true,
-                        createdAt = now
-                    )
+                val userMsgEntity = ChatMessageEntity(
+                    sessionId = sessionId,
+                    text = trimmed,
+                    isUser = true,
+                    createdAt = now
                 )
+                val userMsgId = chatDao.insertMessage(userMsgEntity)
 
                 val existingSession = chatDao.getSessionById(sessionId)
                 if (existingSession != null && existingSession.title == DEFAULT_CHAT_TITLE) {
-                    chatDao.updateSessionMeta(sessionId, trimmed.take(44), now)
+                    val newTitle = trimmed.take(44)
+                    chatDao.updateSessionMeta(sessionId, newTitle, now)
+                    supabaseSyncRepository.syncChatSession(existingSession.copy(title = newTitle, updatedAt = now))
                 } else {
                     chatDao.touchSession(sessionId, now)
+                    existingSession?.let { supabaseSyncRepository.syncChatSession(it.copy(updatedAt = now)) }
                 }
+                supabaseSyncRepository.syncChatMessage(userMsgEntity.copy(id = userMsgId), existingSession?.ownerEmail)
 
                 val medicines = runCatching {
                     getAllMedicinesUseCase(includeInactive = false).first()
@@ -221,17 +227,18 @@ class AiAssistantViewModel @Inject constructor(
                 )
 
                 val responseTime = System.currentTimeMillis()
-                chatDao.insertMessage(
-                    ChatMessageEntity(
-                        sessionId = sessionId,
-                        text = finalReply,
-                        isUser = false,
-                        sourcesJson = encodeSources(ragResult.sources),
-                        actionSummary = actionSummary,
-                        createdAt = responseTime
-                    )
+                val aiMsgEntity = ChatMessageEntity(
+                    sessionId = sessionId,
+                    text = finalReply,
+                    isUser = false,
+                    sourcesJson = encodeSources(ragResult.sources),
+                    actionSummary = actionSummary,
+                    createdAt = responseTime
                 )
+                val aiMsgId = chatDao.insertMessage(aiMsgEntity)
                 chatDao.touchSession(sessionId, responseTime)
+                chatDao.getSessionById(sessionId)?.let { supabaseSyncRepository.syncChatSession(it) }
+                supabaseSyncRepository.syncChatMessage(aiMsgEntity.copy(id = aiMsgId), existingSession?.ownerEmail)
             } finally {
                 _isLoading.value = false
             }
@@ -343,36 +350,36 @@ class AiAssistantViewModel @Inject constructor(
     private suspend fun createWelcomeSession(title: String = DEFAULT_CHAT_TITLE): Long {
         val email = authRepository.currentEmailSync()
         val now = System.currentTimeMillis()
-        val sessionId = chatDao.insertSession(
-            ChatSessionEntity(
-                title = title,
-                ownerEmail = email,
-                createdAt = now,
-                updatedAt = now
-            )
+        val session = ChatSessionEntity(
+            title = title,
+            ownerEmail = email,
+            createdAt = now,
+            updatedAt = now
         )
-        chatDao.insertMessage(
-            ChatMessageEntity(
-                sessionId = sessionId,
-                text = "Hey friend! I'm your CarePulse AI companion. Ask me anything about your medicines, interactions, or side effects — or just say \"Add Vitamin D3 1000 IU once daily\", \"Show my medicines\", or \"Show my dose logs\"!",
-                isUser = false,
-                sourcesJson = encodeSources(
-                    listOf(
-                        MedicalSourceLink(
-                            title = "NIH MedlinePlus Drug Information",
-                            url = "https://medlineplus.gov/druginformation.html",
-                            provider = "NIH MedlinePlus"
-                        ),
-                        MedicalSourceLink(
-                            title = "U.S. FDA Drugs",
-                            url = "https://www.fda.gov/drugs",
-                            provider = "U.S. FDA"
-                        )
+        val sessionId = chatDao.insertSession(session)
+        val welcomeMsg = ChatMessageEntity(
+            sessionId = sessionId,
+            text = "Hey friend! I'm your CarePulse AI companion. Ask me anything about your medicines, interactions, or side effects — or just say \"Add Vitamin D3 1000 IU once daily\", \"Show my medicines\", or \"Show my dose logs\"!",
+            isUser = false,
+            sourcesJson = encodeSources(
+                listOf(
+                    MedicalSourceLink(
+                        title = "NIH MedlinePlus Drug Information",
+                        url = "https://medlineplus.gov/druginformation.html",
+                        provider = "NIH MedlinePlus"
+                    ),
+                    MedicalSourceLink(
+                        title = "U.S. FDA Drugs",
+                        url = "https://www.fda.gov/drugs",
+                        provider = "U.S. FDA"
                     )
-                ),
-                createdAt = now
-            )
+                )
+            ),
+            createdAt = now
         )
+        val welcomeId = chatDao.insertMessage(welcomeMsg)
+        supabaseSyncRepository.syncChatSession(session.copy(id = sessionId))
+        supabaseSyncRepository.syncChatMessage(welcomeMsg.copy(id = welcomeId), email)
         _activeSessionId.value = sessionId
         return sessionId
     }

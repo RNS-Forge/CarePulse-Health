@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meditrack.app.alarm.AlarmScheduler
+import com.meditrack.app.alarm.AlarmToneCatalog
 import com.meditrack.app.domain.model.Frequency
 import com.meditrack.app.domain.model.Medicine
 import com.meditrack.app.domain.usecase.AddMedicineUseCase
@@ -39,6 +40,7 @@ data class AddMedicineFormState(
     val refillThreshold: Int = 0,
     val color: Int = 0xFF1954A3.toInt(),
     val notes: String = "",
+    val alarmTone: String = AlarmToneCatalog.DEFAULT_TONE_ID,
     val isEditing: Boolean = false,
     val editingMedicineId: Int? = null,
     val existingTotalStock: Int? = null,
@@ -99,6 +101,7 @@ class AddMedicineViewModel @Inject constructor(
                     refillThreshold = medicine.refillThreshold,
                     color = medicine.color,
                     notes = medicine.notes ?: "",
+                    alarmTone = medicine.alarmTone,
                     isEditing = true,
                     editingMedicineId = medicineId,
                     existingTotalStock = medicine.totalStock,
@@ -193,6 +196,10 @@ class AddMedicineViewModel @Inject constructor(
         _formState.value = _formState.value.copy(notes = value)
     }
 
+    fun onAlarmToneSelected(toneId: String) {
+        _formState.value = _formState.value.copy(alarmTone = toneId)
+    }
+
     fun saveMedicine() {
         val state = _formState.value
         var hasError = false
@@ -235,7 +242,8 @@ class AddMedicineViewModel @Inject constructor(
                 color = state.color,
                 isActive = true,
                 createdAt = state.existingCreatedAt ?: System.currentTimeMillis(),
-                ownerEmail = ownerEmail
+                ownerEmail = ownerEmail,
+                alarmTone = state.alarmTone
             )
 
             try {
